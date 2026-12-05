@@ -60,8 +60,13 @@ async function defaultLoadText(path) {
 }
 
 export class AppState {
-  constructor(storage = WebStorage) {
+  static isBuiltinFree(nowMs = Date.now()) {
+    return nowMs < new Date(2027, 0, 1).getTime();
+  }
+
+  constructor(storage = WebStorage, { now = () => Date.now() } = {}) {
     this._storage = storage;
+    this._now = now;
     this.judgeBooks = [];
     this.blankBooks = [];
     this._blankData = new Map();
@@ -104,12 +109,16 @@ export class AppState {
     }
   }
 
+  get builtinFree() {
+    return AppState.isBuiltinFree(this._now());
+  }
+
   get aiReady() {
     return this.aiUseCustom
       ? this.aiBaseUrl.trim().length > 0 &&
           this.aiModel.trim().length > 0 &&
           this.aiApiKey.trim().length > 0
-      : this.inviteCode.trim().length > 0;
+      : this.builtinFree || this.inviteCode.trim().length > 0;
   }
 
   get aiConfig() {
@@ -119,6 +128,7 @@ export class AppState {
       model: this.aiModel,
       apiKey: this.aiApiKey,
       token: this.inviteCode,
+      freeBuiltin: this.builtinFree,
     });
   }
 

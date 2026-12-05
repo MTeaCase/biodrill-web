@@ -1,30 +1,18 @@
-import { AiGrading, AiGradingError } from '../ai_grading.js';
+import { AiRun } from '../ai_run.js';
+import { normalizeBlankAnswer } from '../models.js';
 import {
   buildAppBar,
   el,
   icon,
-  openDialog,
-  openLoadingDialog,
   showToast,
 } from '../ui/components.js';
+
+export { normalizeBlankAnswer };
 
 const CIRCLED_DIGITS = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫';
 
 function circled(idx) {
   return idx < CIRCLED_DIGITS.length ? CIRCLED_DIGITS[idx] : String(idx + 1);
-}
-
-export function normalizeBlankAnswer(raw) {
-  let out = '';
-  for (const ch of String(raw ?? '')) {
-    const code = ch.codePointAt(0);
-    const half = code >= 0xff01 && code <= 0xff5e ? String.fromCodePoint(code - 0xfee0) : ch;
-    const lower = half.toLowerCase();
-    if (/[\p{L}\p{N}]/u.test(lower)) {
-      out += lower;
-    }
-  }
-  return out;
 }
 
 export function createBlankSession({ state, nav, book, questions, title }) {
@@ -81,88 +69,28 @@ export function createBlankSession({ state, nav, book, questions, title }) {
     nav.rerender();
   }
 
-  async function finish() {
+  function finish() {
     if (title !== '随机 5 题') {
       state.markLessonDone(book.seedId, title);
     }
-    if (aiMode()) {
-      await gradeWithAi();
+    if (aiMode() && pending.length > 0) {
+      const aiRun = new AiRun({
+        state,
+        items: pending.map((entry) => ({
+          question: entry.question,
+          values: entry.values,
+        })),
+        startedAt,
+      });
+      pending.length = 0;
+      nav.replace('result', {
+        title,
+        aiRun,
+        elapsedMs: Date.now() - startedAt,
+      });
       return;
     }
     pushResult();
-  }
-
-  async function gradeWithAi() {
-    if (pending.length === 0) {
-      pushResult();
-      return;
-    }
-    const items = pending.map((entry) => ({
-      question: entry.question,
-      values: entry.values,
-    }));
-
-    const closeLoading = openLoadingDialog('正在批阅本轮题目，模型首字延迟较高，请稍候…');
-    try {
-      const wrongMap = await AiGrading.grade({ config: state.aiConfig, items });
-      closeLoading();
-      applyAiResult(wrongMap);
-      pushResult();
-    } catch (error) {
-      closeLoading();
-      const msg = error instanceof AiGradingError ? error.message : String(error?.message ?? error);
-      const choice = await openDialog({
-        title: '批阅失败',
-        body: el(
-          'div',
-          { style: { whiteSpace: 'pre-line' } },
-          `${msg}\n\n可以重试，或用标准答案判分。`
-        ),
-        actions: [
-          { label: '重试', value: 'retry', variant: 'ghost' },
-          { label: '用标准答案判分', value: 'local', variant: 'ghost' },
-          { label: '取消', value: 'cancel', variant: 'primary' },
-        ],
-      });
-      if (choice === 'retry') {
-        await gradeWithAi();
-      } else if (choice === 'local') {
-        gradeLocally();
-        pushResult();
-      }
-    }
-  }
-
-  function applyAiResult(wrongMap) {
-    for (const entry of pending) {
-      const q = entry.question;
-      const reason = wrongMap.get(q.srcId);
-      const isOk = reason === undefined;
-      state.recordAnswer(q, isOk);
-      if (!isOk) {
-        wrong.push({
-          question: q,
-          userAnswer: entry.values.join('；'),
-          note: reason,
-        });
-      }
-    }
-    pending.length = 0;
-  }
-
-  function gradeLocally() {
-    for (const entry of pending) {
-      const q = entry.question;
-      const vals = entry.values;
-      const isOk =
-        q.blanks.length === vals.length &&
-        vals.every((v, i) => normalizeBlankAnswer(v) === normalizeBlankAnswer(q.blanks[i]));
-      state.recordAnswer(q, isOk);
-      if (!isOk) {
-        wrong.push({ question: q, userAnswer: vals.join('；') });
-      }
-    }
-    pending.length = 0;
   }
 
   function pushResult() {

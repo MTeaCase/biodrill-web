@@ -891,6 +891,140 @@ html[data-theme="dark"] .unit-filter-btn {
   color: var(--on-surface-variant);
 }
 
+/* AI live result grading */
+.ai-status-card {
+  padding: 16px;
+}
+
+.ai-status-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.ai-status-sub {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--on-surface-variant);
+}
+
+.ai-error-box {
+  padding: 16px;
+  background: var(--judge-false-bg);
+}
+
+.ai-error-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--judge-false);
+}
+
+.ai-error-msg {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: var(--on-surface);
+}
+
+.ai-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.ai-row {
+  padding: 14px 16px;
+  border: 1px solid transparent;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.ai-row.is-grading {
+  border-color: var(--primary);
+}
+
+.ai-row.is-ok {
+  border-color: rgba(30, 91, 69, 0.25);
+}
+
+.ai-row.is-err {
+  background: var(--judge-false-bg);
+}
+
+.ai-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ai-row-index {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--on-surface-variant);
+}
+
+.ai-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.ai-badge.is-waiting {
+  color: var(--outline);
+  background: var(--surface-variant, rgba(128, 128, 128, 0.12));
+}
+
+.ai-badge.is-grading {
+  color: var(--on-primary-container);
+  background: var(--primary-container);
+}
+
+.ai-badge.is-ok {
+  color: var(--judge-true);
+  background: rgba(30, 91, 69, 0.12);
+}
+
+.ai-badge.is-err {
+  color: var(--judge-false);
+  background: rgba(186, 26, 26, 0.12);
+}
+
+.ai-user-ans {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--on-surface-variant);
+}
+
+.ai-row.is-err .ai-user-ans {
+  color: var(--judge-false);
+}
+
+.ai-reason-stream {
+  white-space: pre-wrap;
+}
+
+.fade-in-panel {
+  animation: aiFadeIn 240ms ease-out;
+}
+
+@keyframes aiFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Filter chips & list rows */
 .chip-row {
   display: flex;

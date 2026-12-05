@@ -91,6 +91,19 @@ export function createSettingsSession({ state, nav }) {
     }
   }
 
+  function showBuiltinNotice() {
+    const msg = state.builtinFree
+      ? '2027 年 1 月 1 日前，内置 AI 服务调用无需邀请码，也不限制次数。'
+      : state.inviteCode.trim()
+        ? '正在用邀请码调用内置服务。'
+        : '还没有邀请码，填空题暂时按标准答案判分。';
+    return openDialog({
+      title: '内置 AI 批改服务',
+      body: msg,
+      actions: [{ label: '知道了', value: true, variant: 'primary' }],
+    });
+  }
+
   async function toggleAi(nextVal) {
     if (!nextVal) {
       state.setAiGrading(false);
@@ -129,7 +142,7 @@ export function createSettingsSession({ state, nav }) {
       el(
         'div',
         { style: { fontSize: '12px', color: 'var(--outline)', marginBottom: '12px' } },
-        '邀请码用于内置 AI 批改服务；不用内置服务可以留空。'
+        '2027 年 1 月 1 日前内置 AI 服务免邀请码调用，可留空；之后或兼容旧版可填写邀请码。'
       ),
       input
     );
@@ -349,7 +362,11 @@ export function createSettingsSession({ state, nav }) {
               {
                 type: 'button',
                 className: `kind-pill ${!state.aiUseCustom ? 'active' : ''}`,
-                onClick: () => state.setAiUseCustom(false),
+                onClick: () => {
+                  const wasCustom = state.aiUseCustom;
+                  state.setAiUseCustom(false);
+                  if (wasCustom) showBuiltinNotice();
+                },
               },
               '内置服务'
             ),
@@ -368,9 +385,11 @@ export function createSettingsSession({ state, nav }) {
             { className: 'card-body-text' },
             state.aiUseCustom
               ? '填任意 OpenAI 兼容接口（OpenAI、DeepSeek、硅基流动等都行）。模型名与地址按服务商文档填写。'
-              : state.inviteCode.trim()
-                ? '正在用邀请码调用内置服务。'
-                : '内置服务需要邀请码。没有邀请码也可以切到「自定义接口」，用自己的 Key。'
+              : state.builtinFree
+                ? '2027 年 1 月 1 日前免费开放内置 AI 批改，无需邀请码，也不限制次数。'
+                : state.inviteCode.trim()
+                  ? '正在用邀请码调用内置服务。'
+                  : '内置服务需要邀请码。没有邀请码也可以切到「自定义接口」，用自己的 Key。'
           ),
           state.aiUseCustom
             ? el(
@@ -432,8 +451,10 @@ export function createSettingsSession({ state, nav }) {
           iconName: 'key',
           title: '邀请码',
           subtitle: state.inviteCode.trim()
-            ? '已保存，用于内置 AI 批改服务'
-            : '用于内置 AI 批改服务，没有可以留空',
+            ? '已保存（2027-01-01 前内置服务也免邀请码）'
+            : state.builtinFree
+              ? '2027-01-01 前内置服务免邀请码，可留空'
+              : '用于内置 AI 批改服务，没有可以留空',
           trailing: el(
             'span',
             {

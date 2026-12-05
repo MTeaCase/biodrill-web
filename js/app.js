@@ -4,7 +4,7 @@ import { renderHomeScreen } from './screens/home.js';
 import { createJudgeSession } from './screens/judge.js';
 import { createBlankSession } from './screens/blank.js';
 import { renderLessonListScreen } from './screens/lesson_list.js';
-import { renderResultScreen } from './screens/result.js';
+import { createResultSession } from './screens/result.js';
 import { createRecordsSession } from './screens/records.js';
 import { createMistakesSession } from './screens/mistakes.js';
 import { createSettingsSession } from './screens/settings.js';
@@ -46,7 +46,7 @@ function buildRoute(name, params = {}) {
     case 'lessons':
       return { name, render: () => renderLessonListScreen({ state: appState, nav, ...params }) };
     case 'result':
-      return { name, render: () => renderResultScreen({ nav, ...params }) };
+      return { name, ...createResultSession({ nav, ...params }) };
     case 'records':
       return { name, ...createRecordsSession({ state: appState, nav, ...params }) };
     case 'mistakes':

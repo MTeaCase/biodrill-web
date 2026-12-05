@@ -308,3 +308,16 @@ export function todayKey(now = new Date()) {
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+
+export function normalizeBlankAnswer(raw) {
+  let out = '';
+  for (const ch of String(raw ?? '')) {
+    const code = ch.codePointAt(0);
+    const half = code >= 0xff01 && code <= 0xff5e ? String.fromCodePoint(code - 0xfee0) : ch;
+    const lower = half.toLowerCase();
+    if (/[\p{L}\p{N}]/u.test(lower)) {
+      out += lower;
+    }
+  }
+  return out;
+}
