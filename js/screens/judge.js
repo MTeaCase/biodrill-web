@@ -1,0 +1,205 @@
+import { Mastery } from '../models.js';
+import { buildAppBar, el, icon } from '../ui/components.js';
+
+export function createJudgeSession({ state, nav, book, questions }) {
+  const startedAt = Date.now();
+  let index = 0;
+  let correct = null;
+  let after = null;
+  const wrong = [];
+
+  function answer(picked) {
+    if (correct !== null) return;
+    const q = questions[index];
+    const isCorrect = picked !== null && picked === q.answer;
+    const mastery = state.recordAnswer(q, isCorrect);
+    correct = isCorrect;
+    after = mastery;
+    if (!isCorrect) {
+      wrong.push({
+        question: q,
+        userAnswer: picked === null ? '不会' : picked ? '正确' : '错误',
+      });
+    }
+    nav.rerender();
+  }
+
+  function next() {
+    index += 1;
+    correct = null;
+    after = null;
+    nav.rerender();
+  }
+
+  function finish() {
+    const elapsedMs = Date.now() - startedAt;
+    nav.replace('result', {
+      title: book.name,
+      total: questions.length,
+      correct: questions.length - wrong.length,
+      wrong,
+      elapsedMs,
+    });
+  }
+
+  function handleKeyDown(e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (correct === null) {
+      if (e.key === '1' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        answer(true);
+      } else if (e.key === '2' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        answer(false);
+      } else if (e.key === '3') {
+        e.preventDefault();
+        answer(null);
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (index === questions.length - 1) finish();
+      else next();
+    }
+  }
+
+  return {
+    onMount() {
+      window.addEventListener('keydown', handleKeyDown);
+    },
+    onUnmount() {
+      window.removeEventListener('keydown', handleKeyDown);
+    },
+    render() {
+      const q = questions[index];
+      const answered = correct !== null;
+      const pct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
+
+      const actions = el(
+        'div',
+        { className: 'practice-actions' },
+        answered
+          ? el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-primary',
+                onClick: () => (index === questions.length - 1 ? finish() : next()),
+              },
+              index === questions.length - 1 ? '完成' : '下一题'
+            )
+          : el(
+              'div',
+              null,
+              el(
+                'div',
+                { className: 'judge-btn-row' },
+                el(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'judge-block true-btn',
+                    onClick: () => answer(true),
+                  },
+                  icon('checkCircle', 22),
+                  el('span', null, '正确')
+                ),
+                el(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'judge-block false-btn',
+                    onClick: () => answer(false),
+                  },
+                  icon('cancelCircle', 22),
+                  el('span', null, '错误')
+                )
+              ),
+              el(
+                'div',
+                { className: 'idk-row' },
+                el(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'text-btn',
+                    onClick: () => answer(null),
+                  },
+                  '不会，看答案'
+                )
+              )
+            )
+      );
+
+      const feedbackBox = answered
+        ? el(
+            'div',
+            { className: `feedback-box ${correct ? 'ok' : 'err'}` },
+            el(
+              'div',
+              { className: 'feedback-head' },
+              icon(correct ? 'checkCircle' : 'cancelCircle', 20),
+              el(
+                'span',
+                null,
+                correct ? '回答正确' : `回答错误（正确答案：${q.answer ? '正确' : '错误'}）`
+              )
+            ),
+            q.analysis ? el('div', { className: 'feedback-body' }, q.analysis) : null,
+            after !== null
+              ? el('div', { className: 'feedback-meta' }, `掌握度：${Mastery.label(after)}`)
+              : null
+          )
+        : el(
+            'div',
+            { className: 'card' },
+            el(
+              'div',
+              { className: 'card-header-row' },
+              el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('book', 18)),
+              el('span', null, '解析')
+            ),
+            el(
+              'div',
+              { className: 'card-body-text' },
+              '作答后这里显示对错、答案、解析与掌握度变化。可使用快捷键：1 正确 · 2 错误 · 3 不会 · Enter 下一题。'
+            )
+          );
+
+      return el(
+        'div',
+        { className: 'practice-wrap' },
+        buildAppBar({
+          title: `${index + 1} / ${questions.length}`,
+          leading: 'close',
+          center: true,
+          onLeading: () => nav.pop(),
+        }),
+        el(
+          'div',
+          { className: 'progress-track thin' },
+          el('div', { className: 'progress-fill', style: { width: `${pct}%` } })
+        ),
+        el(
+          'div',
+          { className: 'practice-body' },
+          el(
+            'div',
+            { className: 'two-pane' },
+            el(
+              'div',
+              { className: 'col-stack' },
+              el(
+                'div',
+                null,
+                q.unit ? el('div', { className: 'stem-unit' }, q.unit) : null,
+                el('div', { className: 'stem-text' }, q.stem)
+              ),
+              actions
+            ),
+            el('div', { className: 'col-stack' }, feedbackBox)
+          )
+        )
+      );
+    },
+  };
+}

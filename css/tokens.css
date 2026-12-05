@@ -1,0 +1,87 @@
+:root {
+  --page-bg: #F2F4EC;
+  --surface: #FBFBF6;
+  --card-bg: #FFFFFF;
+  --hero-flat: #F1F7F2;
+
+  --primary: #1E5B45;
+  --primary-hover: #174937;
+  --on-primary: #FFFFFF;
+  --primary-container: #D8EDE0;
+  --on-primary-container: #062018;
+
+  --secondary: #5A6A5C;
+  --secondary-container: #E3EAE1;
+  --on-secondary-container: #161E15;
+
+  --tertiary: #8A5A00;
+  --tertiary-container: #FBEDCB;
+
+  --on-surface: #191C18;
+  --surface-variant: #ECEFE8;
+  --on-surface-variant: #5A6159;
+  --outline: #767D75;
+  --outline-variant: #E1E4DC;
+
+  --error: #B3261E;
+
+  --mastery-unknown: #7A837A;
+  --mastery-practicing: #B0761B;
+  --mastery-mastered: #1E5B45;
+
+  --judge-true: #2C7A4B;
+  --judge-true-bg: #E3F3E8;
+  --judge-false: #B3402E;
+  --judge-false-bg: #FBEAE6;
+
+  --scrim: rgba(15, 20, 16, 0.45);
+  --shadow-sm: 0 2px 8px rgba(15, 24, 18, 0.04);
+  --shadow-lg: 0 12px 32px rgba(15, 24, 18, 0.14);
+
+  --radius-card: 18px;
+  --radius-btn: 14px;
+  --radius-sm: 10px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+}
+
+html[data-theme="dark"] {
+  --page-bg: #0C100D;
+  --surface: #111512;
+  --card-bg: #1A1F1B;
+  --hero-flat: rgba(38, 43, 38, 0.55);
+
+  --primary: #8FD3B4;
+  --primary-hover: #A5DFC4;
+  --on-primary: #00382A;
+  --primary-container: #0B4A38;
+  --on-primary-container: #B8EED8;
+
+  --secondary: #BFC5BB;
+  --secondary-container: #242C24;
+  --on-secondary-container: #DCE3DA;
+
+  --tertiary: #E5B95C;
+  --tertiary-container: #3D2E0A;
+
+  --on-surface: #E2E6DF;
+  --surface-variant: #262B26;
+  --on-surface-variant: #BFC5BB;
+  --outline: #8D948B;
+  --outline-variant: #3A403A;
+
+  --error: #FFB4AB;
+
+  --mastery-unknown: #8E968E;
+  --mastery-practicing: #E0A84B;
+  --mastery-mastered: #8FD3B4;
+
+  --judge-true: #6BD095;
+  --judge-true-bg: #133121;
+  --judge-false: #F28B7D;
+  --judge-false-bg: #381A17;
+
+  --scrim: rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
