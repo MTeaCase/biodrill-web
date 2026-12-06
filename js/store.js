@@ -88,11 +88,6 @@ export class AppState {
     this.aiModel = '';
     this.aiApiKey = '';
 
-    this.autoBackup = true;
-    this.backupIntervalHours = 6;
-    this.backupKeep = 3;
-    this.lastBackupAt = 0;
-
     this._ready = false;
     this._saveTimer = null;
     this._listeners = new Set();
@@ -404,40 +399,10 @@ export class AppState {
     return BackupCodec.build(this);
   }
 
-  backupNow() {
-    const ok = this._storage.writeSnapshot(BackupCodec.build(this), this.backupKeep);
-    if (ok) {
-      this.lastBackupAt = Date.now();
-      this._scheduleSave();
-      this.notify();
-    }
-    return ok;
-  }
-
-  maybeAutoBackup() {
-    if (!this.autoBackup) return false;
-    const interval = this.backupIntervalHours * 3600 * 1000;
-    if (Date.now() - this.lastBackupAt < interval) return false;
-    return this.backupNow();
-  }
-
   restoreBackup(text) {
     const merged = BackupCodec.restore(this, text);
     this.notify();
     return merged;
-  }
-
-  setAutoBackup(value) {
-    this.autoBackup = Boolean(value);
-    this._scheduleSave();
-    this.notify();
-  }
-
-  setBackupPolicy(hours, keep) {
-    this.backupIntervalHours = hours;
-    this.backupKeep = keep;
-    this._scheduleSave();
-    this.notify();
   }
 
   // ---------------------------------------------------------------- 持久化
@@ -481,16 +446,6 @@ export class AppState {
         if (typeof prefs.aiBase === 'string') this.aiBaseUrl = prefs.aiBase;
         if (typeof prefs.aiModel === 'string') this.aiModel = prefs.aiModel;
         if (typeof prefs.aiKey === 'string') this.aiApiKey = prefs.aiKey;
-        if (typeof prefs.autoBackup === 'boolean') this.autoBackup = prefs.autoBackup;
-        if (typeof prefs.backupInterval === 'number') {
-          this.backupIntervalHours = Math.trunc(prefs.backupInterval);
-        }
-        if (typeof prefs.backupKeep === 'number') {
-          this.backupKeep = Math.trunc(prefs.backupKeep);
-        }
-        if (typeof prefs.lastBackupAt === 'number') {
-          this.lastBackupAt = Math.trunc(prefs.lastBackupAt);
-        }
       }
     } catch {
       // 状态损坏当新装
@@ -527,10 +482,6 @@ export class AppState {
         aiBase: this.aiBaseUrl,
         aiModel: this.aiModel,
         aiKey: this.aiApiKey,
-        autoBackup: this.autoBackup,
-        backupInterval: this.backupIntervalHours,
-        backupKeep: this.backupKeep,
-        lastBackupAt: this.lastBackupAt,
       },
     };
   }

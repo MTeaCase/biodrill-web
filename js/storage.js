@@ -1,5 +1,4 @@
 const STATE_KEY = 'biodrill.state';
-const SNAPSHOTS_KEY = 'biodrill.snapshots';
 
 function getLocalStorage() {
   try {
@@ -23,57 +22,6 @@ export const WebStorage = {
       getLocalStorage()?.setItem(STATE_KEY, data);
     } catch {
       // 隐私模式或配额超限忽略
-    }
-  },
-
-  readSnapshots() {
-    try {
-      const raw = getLocalStorage()?.getItem(SNAPSHOTS_KEY);
-      if (!raw) return [];
-      const list = JSON.parse(raw);
-      return Array.isArray(list) ? list : [];
-    } catch {
-      return [];
-    }
-  },
-
-  writeSnapshot(json, keep = 3) {
-    try {
-      const storage = getLocalStorage();
-      if (!storage) return false;
-      const list = this.readSnapshots();
-      list.unshift({ at: Date.now(), json });
-      const trimmed = list.slice(0, Math.max(1, keep));
-      storage.setItem(SNAPSHOTS_KEY, JSON.stringify(trimmed));
-      return true;
-    } catch {
-      return false;
-    }
-  },
-
-  snapshotCount() {
-    return this.readSnapshots().length;
-  },
-
-  latestSnapshotTime() {
-    const first = this.readSnapshots()[0];
-    return first && typeof first.at === 'number' ? new Date(first.at) : null;
-  },
-
-  latestValidSnapshot(isValid) {
-    for (const item of this.readSnapshots()) {
-      if (item && typeof item.json === 'string' && isValid(item.json)) {
-        return item.json;
-      }
-    }
-    return null;
-  },
-
-  clearSnapshots() {
-    try {
-      getLocalStorage()?.removeItem(SNAPSHOTS_KEY);
-    } catch {
-      // ignore
     }
   },
 

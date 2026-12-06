@@ -1,5 +1,7 @@
+import { Mastery } from '../models.js';
+
 /**
- * 轻量 DOM 构建工具与通用 UI 组件（弹窗、抽屉、Toast、SVG 图标）。
+ * 轻量 DOM 构建工具与 Design System v2 通用组件（滑块分段控件、进度条、圆章、标本签、弹窗、抽屉）。
  */
 
 export function el(tag, props = null, ...children) {
@@ -47,7 +49,9 @@ const ICONS = {
   chevronRight:
     '<path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   arrowBack:
-    '<path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    '<path d="M19 12H5M12 19l-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  arrowForward:
+    '<path d="M5 12h14M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   close:
     '<path d="M18 6L6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   check:
@@ -56,8 +60,12 @@ const ICONS = {
     '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 12.5l2.3 2.3 4.7-4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   cancelCircle:
     '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15 9l-6 6M9 9l6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  circleOutline:
+    '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   history:
     '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  bookmark:
+    '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
   filter:
     '<path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   lightbulb:
@@ -68,10 +76,6 @@ const ICONS = {
     '<path d="M12 4v11m0 0l-4-4m4 4l4-4M4 19h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   upload:
     '<path d="M12 15V4m0 0L8 8m4-4l4 4M4 19h16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-  save:
-    '<path d="M5 4h11l3 3v13H5V4zm3 0v5h7V4M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
-  restore:
-    '<path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7M4 4v4.7h4.7M12 8v4l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   trash:
     '<path d="M4 7h16M9 7V4h6v3m-8 0v13h10V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   sparkle:
@@ -90,10 +94,34 @@ const ICONS = {
     '<path d="M12 11V5a2 2 0 1 1 4 0v6m0-2a2 2 0 1 1 4 0v5a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7l-2.5-3.8a1.5 1.5 0 0 1 2.3-1.9L10 13V5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
   replay:
     '<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-  minusCircle:
-    '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-  plusCircle:
-    '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 12h8M12 8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  minus:
+    '<path d="M6 12h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  plus:
+    '<path d="M6 12h12M12 6v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  play:
+    '<path d="M7 5.5l11 6.5-11 6.5V5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
+  bolt:
+    '<path d="M13 2L4.5 13.5h6L9.5 22l9-11.5h-6L13 2z" fill="currentColor"/>',
+  eco:
+    '<path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66l.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  swap:
+    '<path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="rotate(90 12 12)"/>',
+  flag:
+    '<path d="M5 4v17M5 5h11l-1.8 4L16 13H5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  home:
+    '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  palette:
+    '<path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.4-.7-.4-1.1 0-.9.8-1.7 1.7-1.7h2c2.4 0 4.4-2 4.4-4.4C21 6.7 17 3 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor"/><circle cx="15" cy="7.5" r="1" fill="currentColor"/>',
+  inventory:
+    '<path d="M4 7h16v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7zm-1-3h18v3H3V4zm7 8h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  timeline:
+    '<path d="M4 17l5-5 4 4 7-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  taskAlt:
+    '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 12.5l2.5 2.5 5-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  repeat:
+    '<path d="M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  listNum:
+    '<path d="M10 6h10M10 12h10M10 18h10M4 6h1v3M4 13h2l-2 2h2M4 18h2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   shuffle:
     '<path d="M16 4h4v4M4 18l6-6m10-8l-6 6m-10-4l6 6 4 4h6m-4 4l4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
   list:
@@ -112,6 +140,173 @@ export function icon(name, size = 20) {
   svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML = ICONS[name] ?? '';
   return svg;
+}
+
+export function buildGrowthRings() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'growth-rings-bg');
+  svg.setAttribute('viewBox', '0 0 1200 900');
+  svg.setAttribute('preserveAspectRatio', 'xMaxYMin slice');
+  svg.setAttribute('aria-hidden', 'true');
+  for (let i = 1; i <= 7; i++) {
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', '1128');
+    circle.setAttribute('cy', '-144');
+    circle.setAttribute('r', String(90 + i * 74));
+    svg.appendChild(circle);
+  }
+  return svg;
+}
+
+export function buildBioSegmented({ labels, values, selected, heightClass = '', onChanged }) {
+  const count = labels.length;
+  const idx = Math.max(0, Math.min(count - 1, selected));
+  const thumb = el('div', {
+    className: 'bio-seg-thumb',
+    style: {
+      width: `calc((100% - 8px) / ${count})`,
+      transform: `translateX(${idx * 100}%)`,
+    },
+  });
+
+  return el(
+    'div',
+    { className: `bio-seg ${heightClass}`, role: 'tablist' },
+    thumb,
+    labels.map((label, i) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': i === idx ? 'true' : 'false',
+          className: `bio-seg-btn ${i === idx ? 'active' : ''}`,
+          onClick: () => {
+            if (i !== idx) onChanged(values ? values[i] : i, i);
+          },
+        },
+        label
+      )
+    )
+  );
+}
+
+export function buildCustomHeader({
+  leadingIcon = 'arrowBack',
+  onLeading,
+  title,
+  subtitle = null,
+  trailing = null,
+  center = false,
+  narrow = false,
+  showLeading = true,
+}) {
+  return el(
+    'header',
+    { className: `bio-header ${narrow ? 'narrow' : ''} ${center ? 'compact-center' : ''}` },
+    showLeading && onLeading
+      ? el(
+          'button',
+          {
+            type: 'button',
+            className: 'circle-icon-btn',
+            'aria-label': leadingIcon === 'close' ? '关闭' : '返回',
+            onClick: onLeading,
+          },
+          icon(leadingIcon, 21)
+        )
+      : center
+        ? el('div', { style: { width: '44px', flexShrink: '0' } })
+        : null,
+    center
+      ? el(
+          'div',
+          { className: 'bio-header-center' },
+          el('div', { className: 'bio-header-main' }, title),
+          subtitle ? el('div', { className: 'bio-header-sub' }, subtitle) : null
+        )
+      : el('div', { className: 'bio-header-title' }, title),
+    trailing ?? (center ? el('div', { style: { width: '44px', flexShrink: '0' } }) : null)
+  );
+}
+
+export function buildProgress(percent, { heightClass = '' } = {}) {
+  const safe = Math.max(0, Math.min(100, Number(percent) || 0));
+  return el(
+    'div',
+    { className: `bio-progress ${heightClass}` },
+    el('div', { className: 'bio-progress-fill', style: { width: `${safe}%` } })
+  );
+}
+
+export function buildStampMark(ok, { size = 38, glyph = null } = {}) {
+  return el(
+    'div',
+    {
+      className: `stamp-mark ${ok ? 'ok' : 'bad'}`,
+      style: { width: `${size}px`, height: `${size}px` },
+    },
+    icon(glyph ?? (ok ? 'check' : 'close'), Math.round(size * 0.5))
+  );
+}
+
+export function buildMasteryPill(mastery, compact = false) {
+  const cls =
+    mastery === Mastery.mastered
+      ? 'mastered'
+      : mastery === Mastery.practicing
+        ? 'practicing'
+        : 'unknown';
+  return el(
+    'span',
+    { className: `mastery-pill ${cls} ${compact ? 'compact' : ''}` },
+    el('span', { className: 'pill-dot' }),
+    el('span', null, Mastery.label(mastery))
+  );
+}
+
+export function buildSpecimenStrip(items) {
+  const nodes = [];
+  items.forEach((item, i) => {
+    if (i > 0) {
+      nodes.push(el('div', { className: 'specimen-divider' }));
+    }
+    nodes.push(
+      el(
+        'div',
+        { className: 'specimen-item' },
+        el(
+          'div',
+          { className: 'specimen-label-row' },
+          item.iconName ? icon(item.iconName, 13) : null,
+          el('span', null, item.label)
+        ),
+        el(
+          'div',
+          {
+            className: 'specimen-value',
+            style: item.valueColor ? { color: item.valueColor } : null,
+          },
+          item.value
+        )
+      )
+    );
+  });
+  return el('div', { className: 'specimen-strip' }, nodes);
+}
+
+export function buildHairline(indent = false) {
+  return el('div', { className: `hairline ${indent ? 'indent' : ''}` });
+}
+
+export function buildSectionHeader(title, iconName) {
+  return el(
+    'div',
+    { className: 'section-header-line' },
+    icon(iconName, 14),
+    el('span', { className: 'section-header-title' }, title),
+    el('span', { className: 'section-header-bar' })
+  );
 }
 
 export function showToast(message, durationMs = 2600) {
@@ -183,33 +378,7 @@ export function openDialog({ title, body, actions = [], dismissible = true }) {
       card
     );
     root.appendChild(backdrop);
-    return { close };
   });
-}
-
-export function openLoadingDialog(text) {
-  const root = document.getElementById('modal-root');
-  const backdrop = el(
-    'div',
-    { className: 'modal-backdrop' },
-    el(
-      'div',
-      { className: 'dialog-card', role: 'alertdialog', 'aria-busy': 'true' },
-      el(
-        'div',
-        {
-          className: 'dialog-body',
-          style: { display: 'flex', alignItems: 'center', gap: '14px', padding: '22px 20px' },
-        },
-        el('div', { className: 'spinner' }),
-        el('div', null, text)
-      )
-    )
-  );
-  root?.appendChild(backdrop);
-  return () => {
-    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
-  };
 }
 
 export function openSheet({ title, subtitle, content, footer }) {
@@ -255,7 +424,7 @@ export function openSheet({ title, subtitle, content, footer }) {
           )
         : null,
       el('div', { className: 'sheet-list' }, typeof content === 'function' ? content(close) : content),
-      footer ? el('div', { className: 'divider' }) : null,
+      footer ? buildHairline() : null,
       footer ? footer(close) : null
     );
 
@@ -271,117 +440,6 @@ export function openSheet({ title, subtitle, content, footer }) {
     );
     root.appendChild(backdrop);
   });
-}
-
-export function buildAppBar({ title, leading = 'back', onLeading, center = false }) {
-  return el(
-    'header',
-    { className: 'app-bar' },
-    el(
-      'div',
-      { className: 'app-bar-inner' },
-      el(
-        'button',
-        {
-          type: 'button',
-          className: 'icon-btn',
-          'aria-label': leading === 'close' ? '关闭' : '返回',
-          onClick: onLeading,
-        },
-        icon(leading === 'close' ? 'close' : 'arrowBack', 22)
-      ),
-      el('div', { className: `app-bar-title ${center ? 'center' : ''}` }, title),
-      center ? el('div', { style: { width: '40px' } }) : null
-    )
-  );
-}
-
-export function buildModePicker({ mode, onSelected }) {
-  const title = mode === 'blank' ? '知识点填空' : '正误判断';
-  const trigger = el(
-    'button',
-    {
-      type: 'button',
-      className: 'mode-trigger',
-      onClick: () => openModePopover(trigger, mode, onSelected),
-    },
-    el(
-      'div',
-      { className: 'mode-trigger-row' },
-      el('span', null, title),
-      icon('chevronDown', 18)
-    ),
-    el('div', { className: 'mode-trigger-sub' }, '选择练习方式')
-  );
-  return trigger;
-}
-
-function openModePopover(anchor, currentMode, onSelected) {
-  const rect = anchor.getBoundingClientRect();
-  const root = document.getElementById('modal-root');
-  if (!root) return;
-
-  const close = () => {
-    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
-  };
-
-  const pop = el(
-    'div',
-    {
-      className: 'mode-popover',
-      style: {
-        left: `${Math.max(12, Math.min(rect.left, window.innerWidth - 260))}px`,
-        top: `${rect.bottom + 6}px`,
-      },
-    },
-    el(
-      'button',
-      {
-        type: 'button',
-        className: 'mode-option',
-        onClick: () => {
-          close();
-          if (currentMode !== 'judge') onSelected('judge');
-        },
-      },
-      el('div', { className: 'mode-option-title' }, '正误判断'),
-      currentMode === 'judge'
-        ? el('span', { style: { color: 'var(--primary)' } }, icon('check', 18))
-        : null
-    ),
-    el(
-      'button',
-      {
-        type: 'button',
-        className: 'mode-option',
-        onClick: () => {
-          close();
-          if (currentMode !== 'blank') onSelected('blank');
-        },
-      },
-      el(
-        'div',
-        null,
-        el('div', { className: 'mode-option-title' }, '知识点填空'),
-        el('div', { className: 'mode-option-sub' }, '五本教材全内置，按空作答')
-      ),
-      currentMode === 'blank'
-        ? el('span', { style: { color: 'var(--primary)' } }, icon('check', 18))
-        : null
-    )
-  );
-
-  const backdrop = el(
-    'div',
-    {
-      className: 'popover-backdrop',
-      onClick: (e) => {
-        if (e.target === backdrop) close();
-      },
-    },
-    pop
-  );
-  root.appendChild(backdrop);
 }
 
 export function buildMasteryBar(stats) {
@@ -407,4 +465,26 @@ export function buildMasteryBar(stats) {
         )
       : null
   );
+}
+
+export function formatDuration(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (seconds < 60) return `${seconds} 秒`;
+  return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+}
+
+export function animateCount(targetEl, targetValue, durationMs = 900) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || durationMs <= 0) {
+    targetEl.textContent = `${targetValue}%`;
+    return;
+  }
+  const start = performance.now();
+  function tick(now) {
+    const t = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - t, 3);
+    targetEl.textContent = `${Math.round(targetValue * eased)}%`;
+    if (t < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
 }

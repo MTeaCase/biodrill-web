@@ -1,4 +1,4 @@
-import { buildAppBar, el, icon } from '../ui/components.js';
+import { buildCustomHeader, el, icon } from '../ui/components.js';
 
 export function renderLessonListScreen({ state, nav, book }) {
   const lessons = state.lessonsOf(book);
@@ -9,7 +9,13 @@ export function renderLessonListScreen({ state, nav, book }) {
   return el(
     'div',
     null,
-    buildAppBar({ title: '指定课节', onLeading: () => nav.pop() }),
+    buildCustomHeader({
+      leadingIcon: 'arrowBack',
+      onLeading: () => nav.pop(),
+      title: '指定课节',
+      narrow: true,
+      trailing: el('span', { className: 'bio-header-pill' }, `${names.length} 课节`),
+    }),
     el(
       'div',
       { className: 'page-shell' },
@@ -26,7 +32,7 @@ export function renderLessonListScreen({ state, nav, book }) {
           },
         },
         el('span', null, `已完成 ${doneCount} / ${names.length} 课`),
-        el('span', { style: { fontSize: '11.5px' } }, `${names.length} 课节`)
+        el('span', { style: { fontSize: '11px' } }, `${names.length} 课节`)
       ),
       names.map((name, idx) => {
         const total = lessons.get(name) ?? 0;
@@ -73,8 +79,8 @@ function progressRing(ratio, isDone, number) {
   const offset = c * (1 - ratio);
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 36 36');
-  svg.setAttribute('width', '36');
-  svg.setAttribute('height', '36');
+  svg.setAttribute('width', '34');
+  svg.setAttribute('height', '34');
   svg.style.position = 'absolute';
   svg.style.transform = 'rotate(-90deg)';
 

@@ -1,4 +1,4 @@
-import { buildAppBar, el } from '../ui/components.js';
+import { buildCustomHeader, el } from '../ui/components.js';
 import { appVersion } from '../version.js';
 
 const SECTIONS = [
@@ -20,7 +20,7 @@ const SECTIONS = [
   ],
   [
     '五、第三方服务',
-    'AI 批改的请求内容会经过你选择的服务商（内置服务当前为天翼 AI，自定义接口为你填写的服务商）。它们各自有独立的隐私政策，敏感内容请谨慎提交。',
+    'AI 批改的请求内容会经过你选择的服务商（内置服务当前为天翼AI（TeleAI），自定义接口为你填写的服务商）。它们各自有独立的隐私政策，敏感内容请谨慎提交。',
   ],
   [
     '六、如何删除数据',
@@ -36,10 +36,15 @@ export function renderPrivacyScreen({ nav }) {
   return el(
     'div',
     null,
-    buildAppBar({ title: '隐私政策', onLeading: () => nav.pop() }),
+    buildCustomHeader({
+      leadingIcon: 'arrowBack',
+      onLeading: () => nav.pop(),
+      title: '隐私政策',
+      narrow: true,
+    }),
     el(
       'div',
-      { className: 'page-shell' },
+      { className: 'page-shell narrow-form' },
       el(
         'div',
         { style: { fontSize: '12px', color: 'var(--on-surface-variant)' } },
@@ -53,7 +58,7 @@ export function renderPrivacyScreen({ nav }) {
       SECTIONS.map(([title, body]) =>
         el(
           'div',
-          { className: 'card privacy-card' },
+          { className: 'bio-card r20 privacy-card' },
           el(
             'div',
             { className: 'privacy-title-row' },
@@ -66,7 +71,7 @@ export function renderPrivacyScreen({ nav }) {
       el(
         'div',
         { style: { fontSize: '11px', color: 'var(--outline)', marginTop: '8px' } },
-        '最近更新：2026-12-05'
+        '最近更新：2026-12-06'
       )
     )
   );

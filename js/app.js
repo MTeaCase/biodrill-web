@@ -27,7 +27,7 @@ function applyTheme(mode) {
   const isDark = mode === 'dark' || (mode === 'system' && darkMedia.matches);
   document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
   if (themeMeta) {
-    themeMeta.setAttribute('content', isDark ? '#0C100D' : '#F2F4EC');
+    themeMeta.setAttribute('content', isDark ? '#0A100D' : '#F4F8F1');
   }
 }
 
@@ -166,7 +166,6 @@ async function boot() {
   applyTheme(appState.theme);
   try {
     await appState.init();
-    appState.maybeAutoBackup();
     applyTheme(appState.theme);
     appState.subscribe((st) => {
       applyTheme(st.theme);

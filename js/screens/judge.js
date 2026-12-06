@@ -1,5 +1,11 @@
-import { Mastery } from '../models.js';
-import { buildAppBar, el, icon } from '../ui/components.js';
+import {
+  buildCustomHeader,
+  buildMasteryPill,
+  buildProgress,
+  buildStampMark,
+  el,
+  icon,
+} from '../ui/components.js';
 
 export function createJudgeSession({ state, nav, book, questions }) {
   const startedAt = Date.now();
@@ -73,6 +79,7 @@ export function createJudgeSession({ state, nav, book, questions }) {
       const q = questions[index];
       const answered = correct !== null;
       const pct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
+      const isLast = index === questions.length - 1;
 
       const actions = el(
         'div',
@@ -82,10 +89,11 @@ export function createJudgeSession({ state, nav, book, questions }) {
               'button',
               {
                 type: 'button',
-                className: 'btn-primary',
-                onClick: () => (index === questions.length - 1 ? finish() : next()),
+                className: 'bio-btn press-scale',
+                onClick: () => (isLast ? finish() : next()),
               },
-              index === questions.length - 1 ? '完成' : '下一题'
+              icon(isLast ? 'flag' : 'arrowForward', 20),
+              el('span', null, isLast ? '完成' : '下一题')
             )
           : el(
               'div',
@@ -97,20 +105,20 @@ export function createJudgeSession({ state, nav, book, questions }) {
                   'button',
                   {
                     type: 'button',
-                    className: 'judge-block true-btn',
+                    className: 'judge-block true-btn press-scale',
                     onClick: () => answer(true),
                   },
-                  icon('checkCircle', 22),
+                  icon('check', 23),
                   el('span', null, '正确')
                 ),
                 el(
                   'button',
                   {
                     type: 'button',
-                    className: 'judge-block false-btn',
+                    className: 'judge-block false-btn press-scale',
                     onClick: () => answer(false),
                   },
-                  icon('cancelCircle', 22),
+                  icon('close', 23),
                   el('span', null, '错误')
                 )
               ),
@@ -137,7 +145,7 @@ export function createJudgeSession({ state, nav, book, questions }) {
             el(
               'div',
               { className: 'feedback-head' },
-              icon(correct ? 'checkCircle' : 'cancelCircle', 20),
+              buildStampMark(correct, { size: 38 }),
               el(
                 'span',
                 null,
@@ -146,12 +154,17 @@ export function createJudgeSession({ state, nav, book, questions }) {
             ),
             q.analysis ? el('div', { className: 'feedback-body' }, q.analysis) : null,
             after !== null
-              ? el('div', { className: 'feedback-meta' }, `掌握度：${Mastery.label(after)}`)
+              ? el(
+                  'div',
+                  { className: 'feedback-meta' },
+                  el('span', null, '掌握度'),
+                  buildMasteryPill(after)
+                )
               : null
           )
         : el(
             'div',
-            { className: 'card' },
+            { className: 'bio-card hint-tint' },
             el(
               'div',
               { className: 'card-header-row' },
@@ -165,37 +178,38 @@ export function createJudgeSession({ state, nav, book, questions }) {
             )
           );
 
+      const stemCard = el(
+        'div',
+        { className: 'bio-card grad stem-card' },
+        q.unit
+          ? el(
+              'div',
+              { className: 'stem-unit-row' },
+              el('span', { className: 'stem-unit-dot' }),
+              el('span', { className: 'stem-unit-text' }, q.unit)
+            )
+          : null,
+        el('div', { className: 'stem-text' }, q.stem)
+      );
+
       return el(
         'div',
         { className: 'practice-wrap' },
-        buildAppBar({
-          title: `${index + 1} / ${questions.length}`,
-          leading: 'close',
-          center: true,
+        buildCustomHeader({
+          leadingIcon: 'close',
           onLeading: () => nav.pop(),
+          title: `${index + 1} / ${questions.length}`,
+          subtitle: '正误判断',
+          center: true,
         }),
-        el(
-          'div',
-          { className: 'progress-track thin' },
-          el('div', { className: 'progress-fill', style: { width: `${pct}%` } })
-        ),
+        el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
         el(
           'div',
           { className: 'practice-body' },
           el(
             'div',
-            { className: 'two-pane' },
-            el(
-              'div',
-              { className: 'col-stack' },
-              el(
-                'div',
-                null,
-                q.unit ? el('div', { className: 'stem-unit' }, q.unit) : null,
-                el('div', { className: 'stem-text' }, q.stem)
-              ),
-              actions
-            ),
+            { className: 'two-pane practice-grid' },
+            el('div', { className: 'col-stack' }, stemCard, actions),
             el('div', { className: 'col-stack' }, feedbackBox)
           )
         )

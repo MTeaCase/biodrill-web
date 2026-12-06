@@ -1,4 +1,14 @@
-import { buildAppBar, el, icon } from '../ui/components.js';
+import {
+  animateCount,
+  buildCustomHeader,
+  buildHairline,
+  buildProgress,
+  buildSpecimenStrip,
+  buildStampMark,
+  el,
+  formatDuration,
+  icon,
+} from '../ui/components.js';
 
 export function createResultSession({ nav, title, total, correct, wrong, elapsedMs, aiRun }) {
   if (!aiRun) {
@@ -26,218 +36,209 @@ export function createResultSession({ nav, title, total, correct, wrong, elapsed
         unsub = null;
       }
 
-      const statusTitleEl = el('div', { className: 'ai-status-title' }, '');
-      const statusSubEl = el('div', { className: 'ai-status-sub' }, '');
-      const progressFillEl = el('div', { className: 'progress-fill', style: { width: '0%' } });
+      const root = el('div');
 
-      const statusCard = el(
-        'div',
-        { className: 'card ai-status-card' },
-        statusTitleEl,
-        statusSubEl,
-        el('div', { className: 'progress-track', style: { marginTop: '10px' } }, progressFillEl)
-      );
-
-      const errorMsgEl = el('div', { className: 'ai-error-msg' }, '');
-      const errorBox = el(
-        'div',
-        { className: 'card ai-error-box', style: { display: 'none' } },
-        el('div', { className: 'ai-error-title' }, icon('cancelCircle', 18), el('span', null, '批阅失败')),
-        errorMsgEl,
-        el(
-          'div',
-          { className: 'ai-error-actions' },
-          el(
-            'button',
-            { type: 'button', className: 'btn-primary', onClick: () => aiRun.retry() },
-            '重试'
-          ),
-          el(
-            'button',
-            { type: 'button', className: 'btn-tonal', onClick: () => aiRun.fallbackLocal() },
-            '用标准答案判分'
-          )
-        )
-      );
-
-      const scoreEl = el('div', { className: 'result-score' }, '0%');
-      const scoreSubEl = el('div', { className: 'result-sub' }, '');
-      const scoreTimeEl = el('div', { className: 'result-time' }, '');
-      const summaryBox = el(
-        'div',
-        { className: 'fade-in-panel', style: { display: 'none' } },
-        scoreEl,
-        scoreSubEl,
-        scoreTimeEl
-      );
-
-      const backBtn = el(
-        'button',
-        {
-          type: 'button',
-          className: 'btn-tonal',
-          style: { width: '100%' },
-          onClick: () => nav.popToRoot(),
-        },
-        '返回首页'
-      );
-
-      const summaryPane = el('div', { className: 'col-stack' }, statusCard, errorBox, summaryBox, backBtn);
-
-      const rowControls = new Map();
-      const rowsListEl = el(
-        'div',
-        { className: 'col-stack' },
-        aiRun.rows.map((row) => {
-          const badgeEl = el('span', { className: 'ai-badge is-waiting' }, '待批阅');
-          const stdEl = el(
-            'div',
-            { className: 'wrong-answer', style: { display: 'none' } },
-            `标准答案：${row.question.blanks.join('；')}`
+      function draw() {
+        root.innerHTML = '';
+        if (aiRun.phase === 'finished') {
+          const okCount = aiRun.correctCount;
+          const totalCount = aiRun.total;
+          const wrongs = aiRun.rows
+            .filter((r) => r.ok === false)
+            .map((r) => ({
+              question: r.question,
+              userAnswer: r.userAnswer,
+              note: r.reason || r.question.analysis,
+            }));
+          root.appendChild(
+            renderStaticResult({
+              nav,
+              title,
+              total: totalCount,
+              correct: okCount,
+              wrong: wrongs,
+              elapsedMs: aiRun.elapsedMs,
+              alreadyAnimated: false,
+            })
           );
-          const reasonEl = el('div', { className: 'wrong-note ai-reason-stream', style: { display: 'none' } }, '');
-          const cardEl = el(
-            'div',
-            { className: 'card ai-row' },
-            el(
-              'div',
-              { className: 'ai-row-head' },
-              el('span', { className: 'ai-row-index' }, `第 ${row.index + 1} 题`),
-              badgeEl
-            ),
-            el('div', { className: 'wrong-stem' }, row.question.displayStem),
-            el('div', { className: 'ai-user-ans' }, `你的答案：${row.userAnswer}`),
-            stdEl,
-            reasonEl
-          );
-          rowControls.set(row.id, { cardEl, badgeEl, stdEl, reasonEl });
-          return cardEl;
-        })
-      );
-
-      let animatedScoreDone = false;
-
-      function syncRow(row) {
-        const ctrl = rowControls.get(row.id);
-        if (!ctrl) return;
-        const { cardEl, badgeEl, stdEl, reasonEl } = ctrl;
-
-        cardEl.classList.remove('is-grading', 'is-ok', 'is-err');
-        badgeEl.classList.remove('is-waiting', 'is-grading', 'is-ok', 'is-err');
-
-        if (!row.revealed) {
-          if (row.status === 'grading') {
-            cardEl.classList.add('is-grading');
-            badgeEl.classList.add('is-grading');
-            badgeEl.textContent = '正在批阅…';
-          } else {
-            badgeEl.classList.add('is-waiting');
-            badgeEl.textContent = '待批阅';
-          }
-          stdEl.style.display = 'none';
-          reasonEl.style.display = 'none';
           return;
         }
-
-        if (row.ok) {
-          cardEl.classList.add('is-ok');
-          badgeEl.classList.add('is-ok');
-          badgeEl.textContent = '✓ 正确';
-          stdEl.style.display = 'none';
-        } else {
-          cardEl.classList.add('is-err');
-          badgeEl.classList.add('is-err');
-          badgeEl.textContent = '✗ 有误';
-          stdEl.style.display = row.question.blanks.length > 0 ? '' : 'none';
-        }
-
-        if (row.reason) {
-          reasonEl.textContent = row.reason;
-          reasonEl.style.display = '';
-        } else {
-          reasonEl.style.display = 'none';
-        }
+        root.appendChild(renderGradingView());
       }
 
-      function syncPhase() {
-        const revealed = aiRun.revealedCount;
-        const tot = aiRun.total;
-        const pct = tot === 0 ? 100 : Math.round((revealed * 100) / tot);
-        progressFillEl.style.width = `${pct}%`;
+      function renderGradingView() {
+        const statusTitleEl = el('div', { className: 'ai-status-title' }, '');
+        const statusSubEl = el('div', { className: 'ai-status-sub' }, '');
+        const progressWrap = el('div', { style: { marginTop: '12px' } }, buildProgress(0, { heightClass: 'h6' }));
 
-        if (aiRun.phase === 'connecting') {
-          statusTitleEl.textContent = '正在连接批改服务…';
-          statusSubEl.textContent = `共 ${tot} 题，收到结果后立即逐题显示`;
-          errorBox.style.display = 'none';
-          summaryBox.style.display = 'none';
-          animatedScoreDone = false;
-        } else if (aiRun.phase === 'streaming') {
-          statusTitleEl.textContent = `正在逐题批阅 ${revealed} / ${tot}`;
-          statusSubEl.textContent =
-            revealed === 0 ? '模型正在审阅第一题…' : '其余题目正随模型返回逐题点亮';
-          errorBox.style.display = 'none';
-          summaryBox.style.display = 'none';
-        } else if (aiRun.phase === 'error') {
-          statusTitleEl.textContent = '批阅中断';
-          statusSubEl.textContent = `已展示 ${revealed} / ${tot} 题`;
-          errorMsgEl.textContent = aiRun.errorMessage;
-          errorBox.style.display = '';
-          summaryBox.style.display = 'none';
-        } else if (aiRun.phase === 'finished') {
-          const okCount = aiRun.correctCount;
-          const wrongCount = tot - okCount;
-          statusTitleEl.textContent =
-            wrongCount === 0 ? '全部批阅完成，全对！' : `批阅完成 · 错题 ${wrongCount} 道`;
-          statusSubEl.textContent = `共 ${tot} 题已全部结算`;
-          errorBox.style.display = 'none';
-          summaryBox.style.display = '';
+        const statusCard = el(
+          'div',
+          { className: 'bio-card grad ai-status-card' },
+          el('div', { className: 'ai-status-head' }, el('div', { className: 'spinner' }), statusTitleEl),
+          statusSubEl,
+          progressWrap
+        );
 
-          const percent = tot === 0 ? 0 : Math.round((okCount * 100) / tot);
-          scoreSubEl.textContent = `答对 ${okCount} / ${tot} 题`;
-          scoreTimeEl.textContent = `用时 ${formatDuration(aiRun.elapsedMs)}`;
-          if (!animatedScoreDone) {
-            animatedScoreDone = true;
-            animateCount(scoreEl, percent);
+        const errorMsgEl = el('div', { className: 'ai-error-msg' }, '');
+        const errorBox = el(
+          'div',
+          { className: 'ai-error-box', style: { display: 'none' } },
+          el('div', { className: 'ai-error-title' }, '批阅失败'),
+          errorMsgEl,
+          el(
+            'div',
+            { className: 'ai-error-actions' },
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'btn-tonal',
+                style: { width: 'auto' },
+                onClick: () => aiRun.retry(),
+              },
+              '重试'
+            ),
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'text-btn',
+                onClick: () => aiRun.fallbackLocal(),
+              },
+              '用标准答案判分'
+            )
+          )
+        );
+
+        const rowControls = new Map();
+        const rowsListEl = el(
+          'div',
+          { className: 'col-stack', style: { gap: '8px' } },
+          aiRun.rows.map((row) => {
+            const markEl = el('div', { className: 'ai-row-mark is-waiting' }, icon('circleOutline', 17));
+            const reasonEl = el('div', { className: 'ai-reason-stream', style: { display: 'none' } }, '');
+            const cardEl = el(
+              'div',
+              { className: 'ai-row' },
+              el(
+                'div',
+                { className: 'ai-row-top' },
+                el('span', { className: 'ai-row-index' }, String(row.index + 1)),
+                el('div', { className: 'ai-row-stem' }, row.question.displayStem),
+                markEl
+              ),
+              reasonEl
+            );
+            rowControls.set(row.id, { cardEl, markEl, reasonEl });
+            return cardEl;
+          })
+        );
+
+        function syncRow(row) {
+          const ctrl = rowControls.get(row.id);
+          if (!ctrl) return;
+          const { cardEl, markEl, reasonEl } = ctrl;
+
+          cardEl.classList.remove('is-grading', 'is-ok', 'is-err');
+          markEl.classList.remove('is-waiting', 'is-ok', 'is-err');
+          markEl.innerHTML = '';
+
+          if (!row.revealed) {
+            if (row.status === 'grading') {
+              cardEl.classList.add('is-grading');
+              markEl.appendChild(el('div', { className: 'spinner' }));
+              reasonEl.textContent = row.reason || '正在批阅…';
+              reasonEl.style.display = '';
+            } else {
+              markEl.classList.add('is-waiting');
+              markEl.appendChild(icon('circleOutline', 17));
+              reasonEl.style.display = 'none';
+            }
+            return;
+          }
+
+          if (row.ok) {
+            cardEl.classList.add('is-ok');
+            markEl.classList.add('is-ok');
+            markEl.appendChild(icon('checkCircle', 20));
+            reasonEl.style.display = 'none';
           } else {
-            scoreEl.textContent = `${percent}%`;
+            cardEl.classList.add('is-err');
+            markEl.classList.add('is-err');
+            markEl.appendChild(icon('cancelCircle', 20));
+            if (row.reason) {
+              reasonEl.textContent = row.reason;
+              reasonEl.style.display = '';
+            } else {
+              reasonEl.style.display = 'none';
+            }
           }
         }
-      }
 
-      function syncAll() {
+        function syncPhase() {
+          const revealed = aiRun.revealedCount;
+          const tot = aiRun.total;
+          const pct = tot === 0 ? 100 : Math.round((revealed * 100) / tot);
+          const fill = progressWrap.querySelector('.bio-progress-fill');
+          if (fill) fill.style.width = `${pct}%`;
+
+          if (aiRun.phase === 'connecting') {
+            statusTitleEl.textContent = `正在逐题批阅 ${revealed} / ${tot}`;
+            statusSubEl.textContent = `共 ${tot} 题，正在连接批改服务…`;
+            errorBox.style.display = 'none';
+          } else if (aiRun.phase === 'streaming') {
+            statusTitleEl.textContent = `正在逐题批阅 ${revealed} / ${tot}`;
+            statusSubEl.textContent =
+              revealed === 0 ? '模型正在审阅第一题…' : '其余题目正随模型返回逐题点亮';
+            errorBox.style.display = 'none';
+          } else if (aiRun.phase === 'error') {
+            statusTitleEl.textContent = `批阅中断 · ${revealed} / ${tot}`;
+            statusSubEl.textContent = '已完成的部分已保留，可重试或改用标准答案判分';
+            errorMsgEl.textContent = aiRun.errorMessage;
+            errorBox.style.display = '';
+          }
+        }
+
         for (const row of aiRun.rows) {
           syncRow(row);
         }
         syncPhase();
+
+        unsub = aiRun.subscribe((type, payload) => {
+          if (aiRun.phase === 'finished') {
+            draw();
+            return;
+          }
+          if (type === 'row' && payload) {
+            syncRow(payload);
+          } else if (type === 'phase') {
+            syncPhase();
+          } else if (type === 'reset') {
+            for (const r of aiRun.rows) syncRow(r);
+            syncPhase();
+          }
+        });
+
+        return el(
+          'div',
+          null,
+          buildCustomHeader({
+            showLeading: false,
+            center: true,
+            title: '正在批阅',
+            subtitle: title,
+            narrow: true,
+          }),
+          el(
+            'div',
+            { className: 'page-shell', style: { maxWidth: '720px' } },
+            el('div', { className: 'col-stack', style: { gap: '14px' } }, statusCard, rowsListEl, errorBox)
+          )
+        );
       }
 
-      syncAll();
-      unsub = aiRun.subscribe((type, payload) => {
-        if (type === 'row' && payload) {
-          syncRow(payload);
-        } else if (type === 'phase') {
-          syncPhase();
-        } else if (type === 'reset') {
-          animatedScoreDone = false;
-          syncAll();
-        }
-      });
-
-      return el(
-        'div',
-        null,
-        buildAppBar({
-          title,
-          leading: 'close',
-          center: true,
-          onLeading: () => nav.popToRoot(),
-        }),
-        el(
-          'div',
-          { className: 'page-shell wide-max' },
-          el('div', { className: 'two-pane result-grid' }, summaryPane, rowsListEl)
-        )
-      );
+      draw();
+      return root;
     },
   };
 }
@@ -245,23 +246,56 @@ export function createResultSession({ nav, title, total, correct, wrong, elapsed
 function renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }) {
   const percent = total === 0 ? 0 : Math.round((correct * 100) / total);
   const scoreEl = el('div', { className: 'result-score' }, '0%');
-
   animateCount(scoreEl, percent);
+
+  const scoreCard = el(
+    'div',
+    { className: 'bio-card score-grad score-card' },
+    el(
+      'div',
+      { className: 'score-top-row' },
+      el('span', { className: 'kicker-label' }, '正确率'),
+      el('span', { className: 'time-pill' }, `用时 ${formatDuration(elapsedMs)}`)
+    ),
+    scoreEl,
+    el('div', { className: 'result-sub' }, `答对 ${correct} / ${total} 题`),
+    el('div', { style: { marginTop: '16px' } }, buildProgress(percent)),
+    el('div', { style: { marginTop: '16px' } }, buildHairline()),
+    el(
+      'div',
+      { style: { marginTop: '12px' } },
+      buildSpecimenStrip([
+        { label: '本轮题数', value: `${total} 题`, iconName: 'listNum' },
+        {
+          label: '错题',
+          value: `${wrong.length} 道`,
+          valueColor: wrong.length === 0 ? 'var(--primary)' : 'var(--judge-false)',
+          iconName: 'flag',
+        },
+      ])
+    )
+  );
 
   const wrongPane =
     wrong.length === 0
       ? el(
           'div',
-          { style: { fontSize: '14px', color: 'var(--on-surface-variant)' } },
-          '没有错题'
+          { className: 'no-wrong-row' },
+          buildStampMark(true, { size: 34 }),
+          el('span', null, '没有错题')
         )
       : el(
           'div',
           null,
           el(
             'div',
-            { style: { fontSize: '14px', fontWeight: '700', marginBottom: '10px' } },
-            `错题 ${wrong.length} 道`
+            { className: 'wrong-head-row' },
+            el('span', { style: { fontSize: '14px', fontWeight: '700' } }, `错题 ${wrong.length} 道`),
+            el(
+              'span',
+              { style: { fontSize: '10.5px', letterSpacing: '1.1px', color: 'var(--on-surface-variant)' } },
+              '答案与解析'
+            )
           ),
           wrong.map((item) => {
             const q = item.question;
@@ -283,58 +317,37 @@ function renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }) {
           })
         );
 
-  const summaryPane = el(
-    'div',
-    { className: 'col-stack' },
-    scoreEl,
-    el('div', { className: 'result-sub' }, `答对 ${correct} / ${total} 题`),
-    el('div', { className: 'result-time' }, `用时 ${formatDuration(elapsedMs)}`),
-    el(
-      'button',
-      {
-        type: 'button',
-        className: 'btn-tonal',
-        onClick: () => nav.popToRoot(),
-      },
-      '返回首页'
-    )
+  const backBtn = el(
+    'button',
+    {
+      type: 'button',
+      className: 'bio-btn press-scale',
+      onClick: () => nav.popToRoot(),
+    },
+    icon('home', 20),
+    el('span', null, '返回首页')
   );
 
   return el(
     'div',
     null,
-    buildAppBar({
-      title,
-      leading: 'close',
-      center: true,
+    buildCustomHeader({
+      leadingIcon: 'close',
       onLeading: () => nav.popToRoot(),
+      center: true,
+      title: '本轮结束',
+      subtitle: title,
     }),
     el(
       'div',
       { className: 'page-shell wide-max' },
-      el('div', { className: 'two-pane result-grid' }, summaryPane, wrongPane)
+      el(
+        'div',
+        { className: 'result-layout' },
+        el('div', { className: 'result-score-area' }, scoreCard),
+        el('div', { className: 'result-wrongs-area' }, wrongPane),
+        el('div', { className: 'result-back-area' }, backBtn)
+      )
     )
   );
-}
-
-function animateCount(node, target) {
-  if (target <= 0) {
-    node.textContent = '0%';
-    return;
-  }
-  const duration = 650;
-  const start = performance.now();
-  function frame(now) {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    node.textContent = `${Math.round(target * eased)}%`;
-    if (t < 1) requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-}
-
-function formatDuration(ms) {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds < 60) return `${seconds} 秒`;
-  return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 }

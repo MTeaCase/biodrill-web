@@ -1,8 +1,11 @@
 import { openExternal } from '../storage.js';
 import { androidApkUrl, releaseListUrl } from '../version.js';
 import {
+  buildBioSegmented,
+  buildGrowthRings,
+  buildHairline,
   buildMasteryBar,
-  buildModePicker,
+  buildProgress,
   el,
   icon,
   openSheet,
@@ -10,164 +13,292 @@ import {
 
 export function renderHomeScreen({ state, nav, uiState }) {
   const books = state.booksOf(state.mode === 'blank' ? 'blank' : uiState.kind);
-  let currentBook = books.find((b) => b.seedId === uiState.selectedSeed) ?? books[0] ?? null;
+  const currentBook = books.find((b) => b.seedId === uiState.selectedSeed) ?? books[0] ?? null;
   const stats = currentBook ? state.stats(currentBook) : null;
 
-  const topBar = el(
-    'div',
-    { className: 'top-bar' },
-    buildModePicker({
-      mode: state.mode,
-      onSelected: (nextMode) => state.setMode(nextMode),
-    }),
-    el(
+  const animate = !uiState.homeAnimated;
+  uiState.homeAnimated = true;
+
+  const fade = (node, idx = 0) => {
+    if (!node || !animate) return node;
+    node.classList.add('fade-up');
+    node.style.setProperty('--stagger', String(idx));
+    return node;
+  };
+
+  // Track unsaved count input value so pressing Start immediately after typing works
+  let pendingCountInput = null;
+  const commitPendingCount = () => {
+    if (!pendingCountInput) return;
+    const parsed = Number.parseInt(pendingCountInput.value.trim(), 10);
+    const next = Number.isFinite(parsed) ? Math.max(1, Math.min(200, parsed)) : state.count;
+    if (next !== state.count) {
+      state.setCount(next);
+    }
+    pendingCountInput.value = String(next);
+  };
+
+  function brandMark(large = false) {
+    return el(
+      'div',
+      { className: `brand-mark ${large ? 'lg' : ''}` },
+      el('img', {
+        src: 'assets/brand/app_icon.png',
+        alt: '生物练习',
+        onError: (e) => {
+          e.target.style.display = 'none';
+          const fallback = icon('eco', large ? 22 : 20);
+          fallback.style.color = '#FFFFFF';
+          e.target.parentNode?.appendChild(fallback);
+        },
+      })
+    );
+  }
+
+  function settingsBtn() {
+    return el(
       'button',
       {
         type: 'button',
-        className: 'icon-btn',
+        className: 'circle-icon-btn lg',
         title: '设置',
         'aria-label': '设置',
-        onClick: () => nav.push('settings'),
+        onClick: () => {
+          commitPendingCount();
+          nav.push('settings');
+        },
       },
-      icon('settings', 22)
-    )
+      icon('settings', 21)
+    );
+  }
+
+  const modeSeg = () =>
+    buildBioSegmented({
+      labels: ['正误判断', '知识点填空'],
+      values: ['judge', 'blank'],
+      selected: state.mode === 'blank' ? 1 : 0,
+      onChanged: (nextMode) => state.setMode(nextMode),
+    });
+
+  const mobileHeader = fade(
+    el(
+      'div',
+      { className: 'home-mobile-header' },
+      brandMark(false),
+      el(
+        'div',
+        { style: { flex: '1', minWidth: '0' } },
+        el('div', { className: 'brand-title' }, '生物练习'),
+        el('div', { className: 'brand-sub' }, 'BioDrill · 高中生物')
+      ),
+      settingsBtn()
+    ),
+    0
   );
 
-  const kindSwitcher =
+  const desktopHeader = el(
+    'div',
+    { className: 'home-desktop-header' },
+    brandMark(true),
+    el(
+      'div',
+      null,
+      el('div', { className: 'brand-title' }, '生物练习'),
+      el('div', { className: 'brand-sub' }, 'BioDrill · 高中生物 · 离线题库')
+    ),
+    el('div', { style: { flex: '1' } }),
+    el('div', { style: { width: '340px' } }, modeSeg()),
+    settingsBtn()
+  );
+
+  const modeBlock = fade(
+    el(
+      'div',
+      { className: 'home-mobile-only-mode' },
+      el(
+        'div',
+        { className: 'mode-header-kicker' },
+        el('span', { className: 'kicker-label' }, '练习方式'),
+        el(
+          'span',
+          { className: 'kicker-hint' },
+          state.mode === 'blank' ? '五本教材 · 503 题' : '三本题库 · 章节可筛'
+        )
+      ),
+      modeSeg()
+    ),
+    1
+  );
+
+  const kindBlock =
     state.mode !== 'blank'
-      ? el(
-          'div',
-          { className: 'kind-switcher' },
-          kindPill('book', '课本同步', uiState),
-          kindPill('topic', '专题', uiState)
+      ? fade(
+          el(
+            'div',
+            { className: 'kind-row' },
+            el('span', { className: 'kicker-label' }, '题库范围'),
+            el(
+              'div',
+              { style: { width: '206px' } },
+              buildBioSegmented({
+                labels: ['课本同步', '专题'],
+                values: ['book', 'topic'],
+                selected: uiState.kind === 'topic' ? 1 : 0,
+                heightClass: 'h40',
+                onChanged: (nextKind) => {
+                  uiState.kind = nextKind;
+                  nav.rerender();
+                },
+              })
+            )
+          ),
+          2
         )
       : null;
 
-  const bankCard = currentBook ? buildBankCard(currentBook, stats, books) : buildEmptyBankCard();
-
-  const startBtn = el(
-    'button',
-    {
-      type: 'button',
-      className: 'btn-primary',
-      disabled: !currentBook,
-      onClick: () => currentBook && startPractice(currentBook),
-    },
-    '开始练习'
+  const bankCard = fade(
+    currentBook ? buildBankCard(currentBook, stats, books) : buildEmptyBankCard(),
+    3
   );
 
-  const countCard = state.mode !== 'blank' ? buildCountCard(state) : null;
-
-  const shortcuts = [
-    entryTile({
-      iconName: 'history',
-      bg: 'var(--secondary-container)',
-      fg: 'var(--on-secondary-container)',
-      title: '练习记录',
-      subtitle: '每题练过几次、错过几次',
-      onClick: currentBook ? () => nav.push('records', { book: currentBook }) : null,
-    }),
-    entryTile({
-      iconName: 'close',
-      bg: 'var(--judge-false-bg)',
-      fg: 'var(--judge-false)',
-      title: '错题本',
-      subtitle: '连对 2 次自动移出',
-      trailing: currentBook ? `${state.mistakesOf(currentBook).length} 道` : null,
-      dangerTrailing: true,
-      onClick: currentBook ? () => nav.push('mistakes', { book: currentBook }) : null,
-    }),
-  ];
-
-  const deskHint = el(
-    'div',
-    { className: 'card' },
-    el(
-      'div',
-      { className: 'card-header-row' },
-      el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('lightbulb', 18)),
-      el('span', null, '提示')
-    ),
-    el(
-      'div',
-      { className: 'card-body-text' },
-      '网页版的进度存在浏览器本地。换浏览器、清缓存或用无痕模式，都会让进度与配置丢失。'
-    ),
-    el(
-      'div',
-      { className: 'card-body-text' },
-      '建议在设置里定期「导出备份」或「立即备份」，换设备时用「从文件恢复」。'
-    )
-  );
-
-  const androidCard = el(
-    'div',
-    { className: 'card' },
-    el(
-      'div',
-      { className: 'card-header-row' },
-      el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('android', 18)),
-      el('span', null, '安卓版')
-    ),
-    el(
-      'div',
-      { className: 'card-body-text' },
-      '网页版进度存在浏览器本地；装 APK 可以离线练，清缓存也不会丢。'
-    ),
-    el('div', { style: { height: '12px' } }),
+  const startBtn = fade(
     el(
       'button',
       {
         type: 'button',
-        className: 'btn-tonal',
-        onClick: () => openExternal(androidApkUrl),
+        className: 'bio-btn press-scale',
+        disabled: !currentBook,
+        onClick: () => {
+          commitPendingCount();
+          if (currentBook) startPractice(currentBook);
+        },
       },
-      icon('download', 18),
-      '下载安卓版 APK'
+      icon('play', 20),
+      el('span', null, '开始练习')
     ),
+    4
+  );
+
+  const countCard = state.mode !== 'blank' ? fade(buildCountCard(), 5) : null;
+
+  const shortcutsCard = fade(
     el(
       'div',
-      { className: 'align-end' },
+      { className: 'bio-card', style: { padding: '10px 8px' } },
+      entryTile({
+        iconName: 'history',
+        title: '练习记录',
+        subtitle: '每题练过几次、错过几次',
+        onClick: currentBook
+          ? () => {
+              commitPendingCount();
+              nav.push('records', { book: currentBook });
+            }
+          : null,
+      }),
+      buildHairline(true),
+      entryTile({
+        iconName: 'bookmark',
+        title: '错题本',
+        subtitle: '连对 2 次自动移出',
+        trailing: currentBook ? `${state.mistakesOf(currentBook).length} 道` : null,
+        amberTrailing: true,
+        onClick: currentBook
+          ? () => {
+              commitPendingCount();
+              nav.push('mistakes', { book: currentBook });
+            }
+          : null,
+      })
+    ),
+    6
+  );
+
+  const deskHint = fade(
+    el(
+      'div',
+      { className: 'bio-card hint-tint' },
+      el(
+        'div',
+        { className: 'card-header-row' },
+        el('span', { style: { color: 'var(--tertiary)', display: 'flex' } }, icon('lightbulb', 18)),
+        el('span', null, '提示')
+      ),
+      el(
+        'div',
+        { className: 'card-body-text' },
+        '网页版的进度存在浏览器本地。换浏览器、清缓存或用无痕模式，都会让进度与激活状态丢失。'
+      ),
+      el(
+        'div',
+        { className: 'card-body-text' },
+        '建议在设置里定期「导出备份」，换设备时用「从文件恢复」。'
+      )
+    ),
+    2
+  );
+
+  const androidCard = fade(
+    el(
+      'div',
+      { className: 'bio-card', style: { padding: '14px 16px 10px' } },
+      el(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+        el('div', { className: 'android-badge-icon' }, icon('android', 19)),
+        el(
+          'div',
+          null,
+          el('div', { style: { fontWeight: '600', fontSize: '14.5px' } }, '安卓版'),
+          el(
+            'div',
+            { style: { fontSize: '10.5px', color: 'var(--on-surface-variant)', marginTop: '2px' } },
+            '离线可练，清缓存不丢进度'
+          )
+        )
+      ),
+      el('div', { style: { height: '10px' } }),
       el(
         'button',
         {
           type: 'button',
-          className: 'text-btn',
-          style: { fontSize: '12px', color: 'var(--on-surface-variant)' },
-          onClick: () => openExternal(releaseListUrl),
+          className: 'btn-tonal',
+          onClick: () => openExternal(androidApkUrl),
         },
-        '全部版本'
+        icon('download', 18),
+        el('span', null, '下载安卓版 APK')
+      ),
+      el(
+        'div',
+        { className: 'align-end' },
+        el(
+          'button',
+          {
+            type: 'button',
+            className: 'text-btn',
+            style: { fontSize: '11.5px', color: 'var(--on-surface-variant)' },
+            onClick: () => openExternal(releaseListUrl),
+          },
+          '全部版本'
+        )
       )
-    )
+    ),
+    7
   );
 
   return el(
     'div',
     { className: 'page-shell wide-max' },
-    topBar,
-    kindSwitcher,
+    buildGrowthRings(),
+    mobileHeader,
+    desktopHeader,
     el(
       'div',
       { className: 'two-pane' },
-      el('div', { className: 'col-stack' }, bankCard, startBtn, countCard),
-      el('div', { className: 'col-stack' }, el('div', { className: 'col-stack', style: { gap: '4px' } }, ...shortcuts), deskHint, androidCard)
+      el('div', { className: 'col-stack' }, modeBlock, kindBlock, bankCard, startBtn, countCard),
+      el('div', { className: 'col-stack' }, shortcutsCard, deskHint, androidCard)
     )
   );
-
-  function kindPill(value, label, ui) {
-    return el(
-      'button',
-      {
-        type: 'button',
-        className: `kind-pill ${ui.kind === value ? 'active' : ''}`,
-        onClick: () => {
-          ui.kind = value;
-          nav.rerender();
-        },
-      },
-      label
-    );
-  }
 
   function unitsOf(book) {
     const units = [];
@@ -222,24 +353,25 @@ export function renderHomeScreen({ state, nav, uiState }) {
 
     return el(
       'div',
-      { className: 'card hero' },
+      { className: 'bio-card grad hero-bank-card' },
       el(
         'div',
-        { className: 'hero-kicker-row' },
+        { className: 'hero-top-row' },
         el(
-          'div',
-          { className: 'hero-kicker' },
-          blankMode ? '课本同步' : uiState.kind === 'topic' ? '专题' : '课本同步'
+          'span',
+          { className: 'label-chip' },
+          blankMode ? '知识点填空' : uiState.kind === 'topic' ? '专题' : '课本同步'
         ),
         bookList.length > 1
           ? el(
               'button',
               {
                 type: 'button',
-                className: 'text-btn',
+                className: 'switch-book-btn',
                 onClick: () => pickBank(bookList, book),
               },
-              '切换'
+              icon('swap', 17),
+              el('span', null, '切换')
             )
           : null
       ),
@@ -266,7 +398,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
               { className: `unit-filter-val ${chosen.size > 0 ? 'filtered' : ''}` },
               filterLabel
             ),
-            el('span', { style: { display: 'flex', color: 'var(--on-surface-variant)' } }, icon('chevronDown', 18))
+            el('span', { style: { display: 'flex', color: 'var(--on-surface-variant)' } }, icon('chevronDown', 20))
           )
         : null,
       el(
@@ -294,12 +426,13 @@ export function renderHomeScreen({ state, nav, uiState }) {
               : '全部练过'
         )
       ),
+      el('div', { style: { marginTop: '12px' } }, buildProgress(percent)),
       el(
         'div',
-        { className: 'progress-track' },
-        el('div', { className: 'progress-fill', style: { width: `${percent}%` } })
+        { className: 'mastery-head-row' },
+        el('span', { className: 'kicker-label' }, '掌握度'),
+        el('span', { className: 'mastery-cover-text' }, `${percent}% 已覆盖`)
       ),
-      el('div', { className: 'mastery-heading' }, '掌握度'),
       buildMasteryBar(s),
       el(
         'div',
@@ -308,7 +441,13 @@ export function renderHomeScreen({ state, nav, uiState }) {
         legendItem('练习中', s.practicing, 'var(--mastery-practicing)'),
         legendItem('已掌握', s.mastered, 'var(--mastery-mastered)')
       ),
-      el('div', { className: 'today-line' }, `今日已练 ${s.todayAnswered} 题 · 答对 ${s.todayCorrect} 题`)
+      el('div', { style: { marginTop: '16px' } }, buildHairline()),
+      el(
+        'div',
+        { className: 'today-line' },
+        el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('bolt', 15)),
+        el('span', null, `今日已练 ${s.todayAnswered} 题 · 答对 ${s.todayCorrect} 题`)
+      )
     );
   }
 
@@ -325,7 +464,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
   function buildEmptyBankCard() {
     return el(
       'div',
-      { className: 'card' },
+      { className: 'bio-card' },
       el('div', { style: { fontSize: '20px', fontWeight: '700' } }, '题库没能加载'),
       el(
         'div',
@@ -335,15 +474,16 @@ export function renderHomeScreen({ state, nav, uiState }) {
     );
   }
 
-  function buildCountCard(appState) {
+  function buildCountCard() {
     const input = el('input', {
       type: 'number',
       min: '1',
       max: '200',
       className: 'count-input',
-      value: String(appState.count),
+      value: String(state.count),
       'aria-label': '每次题量',
       onChange: () => commit(),
+      onBlur: () => commit(),
       onKeydown: (e) => {
         if (e.key === 'Enter') {
           commit();
@@ -351,24 +491,28 @@ export function renderHomeScreen({ state, nav, uiState }) {
         }
       },
     });
+    pendingCountInput = input;
+
     const commit = () => {
       const parsed = Number.parseInt(input.value.trim(), 10);
-      const next = Number.isFinite(parsed) ? Math.max(1, Math.min(200, parsed)) : appState.count;
-      appState.setCount(next);
+      const next = Number.isFinite(parsed) ? Math.max(1, Math.min(200, parsed)) : state.count;
+      state.setCount(next);
       input.value = String(next);
     };
     const adjust = (delta) => {
-      const next = Math.max(1, Math.min(200, appState.count + delta));
-      appState.setCount(next);
+      const base = Number.parseInt(input.value.trim(), 10);
+      const current = Number.isFinite(base) ? base : state.count;
+      const next = Math.max(1, Math.min(200, current + delta));
+      state.setCount(next);
       input.value = String(next);
     };
 
     return el(
       'div',
-      { className: 'card count-card' },
+      { className: 'bio-card r20 count-card' },
       el(
         'div',
-        null,
+        { style: { flex: '1', minWidth: '0' } },
         el('div', { className: 'count-title' }, '每次题量'),
         el('div', { className: 'count-sub' }, '每轮随机抽题，练过的也会出现')
       ),
@@ -379,28 +523,28 @@ export function renderHomeScreen({ state, nav, uiState }) {
           'button',
           {
             type: 'button',
-            className: 'icon-btn',
+            className: 'step-btn',
             'aria-label': '减少 5 题',
             onClick: () => adjust(-5),
           },
-          icon('minusCircle', 22)
+          icon('minus', 20)
         ),
         input,
         el(
           'button',
           {
             type: 'button',
-            className: 'icon-btn',
+            className: 'step-btn',
             'aria-label': '增加 5 题',
             onClick: () => adjust(5),
           },
-          icon('plusCircle', 22)
+          icon('plus', 20)
         )
       )
     );
   }
 
-  function entryTile({ iconName, bg, fg, title, subtitle, trailing, dangerTrailing, onClick }) {
+  function entryTile({ iconName, title, subtitle, trailing, amberTrailing, onClick }) {
     return el(
       'button',
       {
@@ -409,19 +553,17 @@ export function renderHomeScreen({ state, nav, uiState }) {
         disabled: !onClick,
         onClick,
       },
-      el('div', { className: 'soft-icon', style: { background: bg, color: fg } }, icon(iconName, 20)),
+      el('div', { className: 'shortcut-icon-box' }, icon(iconName, 20)),
       el(
         'div',
         { className: 'tile-main' },
         el('div', { className: 'tile-title' }, title),
         el('div', { className: 'tile-sub' }, subtitle)
       ),
-      el(
-        'div',
-        { className: `tile-trailing ${dangerTrailing ? 'danger' : ''}` },
-        trailing ? el('span', null, trailing) : null,
-        icon('chevronRight', 18)
-      )
+      trailing
+        ? el('div', { className: `tile-trailing ${amberTrailing ? 'amber' : ''}` }, trailing)
+        : null,
+      el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 20))
     );
   }
 
@@ -552,8 +694,8 @@ export function renderHomeScreen({ state, nav, uiState }) {
             'button',
             {
               type: 'button',
-              className: 'btn-primary',
-              style: { width: '132px', height: '42px' },
+              className: 'bio-btn h48',
+              style: { width: '132px', boxShadow: 'none' },
               onClick: () => close(temp),
             },
             '确定'
@@ -590,7 +732,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
     const lessons = Array.from(byLesson.keys());
 
     const choice = await openSheet({
-      title: '选择练习方式',
+      title: '怎么练这一轮？',
       content: (close) => [
         sheetOption('shuffle', '随机抽一课', () => close('lesson')),
         sheetOption('filter', '随机 5 题（不同课节）', () => close('five')),

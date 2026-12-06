@@ -1,7 +1,9 @@
 import { AiRun } from '../ai_run.js';
 import { normalizeBlankAnswer } from '../models.js';
 import {
-  buildAppBar,
+  buildCustomHeader,
+  buildProgress,
+  buildStampMark,
   el,
   icon,
   showToast,
@@ -108,6 +110,7 @@ export function createBlankSession({ state, nav, book, questions, title }) {
     render() {
       const q = questions[index];
       const pct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
+      const isLast = index === questions.length - 1;
       const inputs = [];
 
       const segments = q.segments;
@@ -131,6 +134,9 @@ export function createBlankSession({ state, nav, book, questions, title }) {
             value: values[i] ?? '',
             disabled: answered,
             'aria-label': `第 ${i + 1} 空`,
+            onFocus: () => {
+              setTimeout(() => inp.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+            },
             onInput: (e) => {
               values[i] = e.target.value;
             },
@@ -166,7 +172,7 @@ export function createBlankSession({ state, nav, book, questions, title }) {
               el(
                 'div',
                 { className: 'feedback-head' },
-                el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('editNote', 20)),
+                buildStampMark(true, { size: 38, glyph: 'editNote' }),
                 el('span', null, '已记录，待统一批阅')
               ),
               el(
@@ -181,25 +187,23 @@ export function createBlankSession({ state, nav, book, questions, title }) {
               el(
                 'div',
                 { className: 'feedback-head' },
-                icon(correct ? 'checkCircle' : 'cancelCircle', 20),
+                buildStampMark(correct, { size: 38 }),
                 el(
                   'span',
                   null,
-                  correct
-                    ? '全部正确'
-                    : `有 ${blankResults.filter((x) => !x).length} 个空不对`
+                  correct ? '全部正确' : `有 ${blankResults.filter((x) => !x).length} 个空不对`
                 )
               ),
               el(
                 'div',
                 { className: 'feedback-body' },
                 q.blanks.map((ans, idx) =>
-                  el('div', { style: { marginBottom: '4px' } }, `${circled(idx)} 标准答案：${ans}`)
+                  el('div', { style: { marginBottom: '5px' } }, `${circled(idx)} 标准答案：${ans}`)
                 ),
                 q.analysis
                   ? el(
                       'div',
-                      { style: { marginTop: '6px', color: 'var(--on-surface-variant)' } },
+                      { style: { marginTop: '6px', fontSize: '12.5px', color: 'var(--on-surface-variant)' } },
                       q.analysis
                     )
                   : null
@@ -207,7 +211,7 @@ export function createBlankSession({ state, nav, book, questions, title }) {
             )
         : el(
             'div',
-            { className: 'card' },
+            { className: 'bio-card hint-tint' },
             el(
               'div',
               { className: 'card-header-row' },
@@ -223,31 +227,36 @@ export function createBlankSession({ state, nav, book, questions, title }) {
             )
           );
 
+      const titleChip = el('div', { className: 'title-chip' }, icon('eco', 13), el('span', null, title));
+
+      const stemCard = el(
+        'div',
+        { className: 'bio-card grad stem-card' },
+        el('div', { className: 'blank-stem-wrap' }, ...stemNodes)
+      );
+
       return el(
         'div',
         { className: 'practice-wrap' },
-        buildAppBar({
-          title: `${index + 1} / ${questions.length}`,
-          leading: 'close',
-          center: true,
+        buildCustomHeader({
+          leadingIcon: 'close',
           onLeading: () => nav.pop(),
+          title: `${index + 1} / ${questions.length}`,
+          subtitle: '知识点填空',
+          center: true,
         }),
-        el(
-          'div',
-          { className: 'progress-track thin' },
-          el('div', { className: 'progress-fill', style: { width: `${pct}%` } })
-        ),
+        el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
         el(
           'div',
           { className: 'practice-body' },
-          el('div', { className: 'lesson-chip' }, title),
           el(
             'div',
-            { className: 'two-pane' },
+            { className: 'two-pane practice-grid' },
             el(
               'div',
               { className: 'col-stack' },
-              el('div', { className: 'blank-stem-wrap' }, ...stemNodes),
+              titleChip,
+              stemCard,
               el(
                 'div',
                 { className: 'practice-actions' },
@@ -256,19 +265,21 @@ export function createBlankSession({ state, nav, book, questions, title }) {
                       'button',
                       {
                         type: 'button',
-                        className: 'btn-primary',
-                        onClick: () => (index === questions.length - 1 ? finish() : next()),
+                        className: 'bio-btn press-scale',
+                        onClick: () => (isLast ? finish() : next()),
                       },
-                      index === questions.length - 1 ? '完成' : '下一题'
+                      icon(isLast ? 'flag' : 'arrowForward', 20),
+                      el('span', null, isLast ? '完成' : '下一题')
                     )
                   : el(
                       'button',
                       {
                         type: 'button',
-                        className: 'btn-primary',
+                        className: 'bio-btn press-scale',
                         onClick: submit,
                       },
-                      '提交'
+                      icon('check', 20),
+                      el('span', null, '提交')
                     )
               )
             ),

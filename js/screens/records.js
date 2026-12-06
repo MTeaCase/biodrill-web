@@ -1,5 +1,14 @@
 import { Mastery } from '../models.js';
-import { buildAppBar, el, icon, openSheet } from '../ui/components.js';
+import {
+  buildBioSegmented,
+  buildCustomHeader,
+  buildHairline,
+  buildMasteryPill,
+  buildSpecimenStrip,
+  el,
+  icon,
+  openSheet,
+} from '../ui/components.js';
 
 export function createRecordsSession({ state, nav, book }) {
   let filter = null;
@@ -16,53 +25,66 @@ export function createRecordsSession({ state, nav, book }) {
     }
   }
 
-  function showDetailSheet(q) {
+  function buildDetailBody(q) {
     const p = state.progressOf(q);
-    openSheet({
-      title: '题目详情',
-      content: () => [
-        el(
-          'div',
-          { style: { padding: '4px 12px 10px' } },
-          el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
-          q.isBlank && q.blanks.length > 0
-            ? el(
-                'div',
-                { style: { marginTop: '12px', fontSize: '13px' } },
-                `标准答案：${q.blanks.join('；')}`
-              )
-            : el(
-                'div',
-                { style: { marginTop: '12px', fontSize: '13px' } },
-                `正确答案：${q.answer ? '正确' : '错误'}`
-              ),
-          q.analysis
-            ? el(
-                'div',
-                {
-                  style: {
-                    marginTop: '10px',
-                    fontSize: '13px',
-                    lineHeight: '1.6',
-                    color: 'var(--on-surface-variant)',
-                  },
-                },
-                q.analysis
-              )
-            : null,
-          el(
+    return el(
+      'div',
+      null,
+      q.unit
+        ? el(
             'div',
             {
               style: {
-                marginTop: '12px',
-                fontSize: '12px',
+                fontSize: '10.5px',
+                letterSpacing: '1px',
+                fontWeight: '600',
                 color: 'var(--on-surface-variant)',
+                marginBottom: '8px',
               },
             },
-            `练 ${p.seen} 次 · 错 ${p.wrong} 次 · ${Mastery.label(p.mastery)}`
+            q.unit
           )
-        ),
-      ],
+        : null,
+      el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
+      q.isBlank && q.blanks.length > 0
+        ? el(
+            'div',
+            null,
+            el('div', { style: { marginTop: '14px', fontSize: '10.5px', color: 'var(--on-surface-variant)' } }, '标准答案'),
+            el('div', { style: { marginTop: '4px', fontSize: '13px', lineHeight: '1.6' } }, q.blanks.join('；'))
+          )
+        : el(
+            'div',
+            { style: { marginTop: '12px', fontSize: '13px', color: 'var(--on-surface)' } },
+            `正确答案：${q.answer ? '正确' : '错误'}`
+          ),
+      q.analysis
+        ? el(
+            'div',
+            null,
+            el('div', { style: { marginTop: '14px' } }, buildHairline()),
+            el(
+              'div',
+              { style: { marginTop: '12px', fontSize: '12.5px', lineHeight: '1.65', color: 'var(--on-surface-variant)' } },
+              q.analysis
+            )
+          )
+        : null,
+      el(
+        'div',
+        { style: { marginTop: '16px' } },
+        buildSpecimenStrip([
+          { label: '练过', value: `${p.seen} 次`, iconName: 'repeat' },
+          { label: '答错', value: `${p.wrong} 次`, iconName: 'close' },
+          { label: '掌握度', value: Mastery.label(p.mastery), iconName: 'eco' },
+        ])
+      )
+    );
+  }
+
+  function showDetailSheet(q) {
+    openSheet({
+      content: () => [el('div', { style: { padding: '4px 14px 16px' } }, buildDetailBody(q))],
     });
   }
 
@@ -74,33 +96,59 @@ export function createRecordsSession({ state, nav, book }) {
           ? questions
           : questions.filter((q) => state.progressOf(q).mastery === filter);
 
-      const chips = el(
+      const counts = {
+        unknown: questions.filter((q) => state.progressOf(q).mastery === Mastery.unknown).length,
+        practicing: questions.filter((q) => state.progressOf(q).mastery === Mastery.practicing).length,
+        mastered: questions.filter((q) => state.progressOf(q).mastery === Mastery.mastered).length,
+      };
+      const seenTotal = questions.filter((q) => state.progressOf(q).seen > 0).length;
+
+      const overviewCard = el(
         'div',
-        { className: 'chip-row' },
-        [
-          ['全部', null],
-          ['未掌握', Mastery.unknown],
-          ['练习中', Mastery.practicing],
-          ['已掌握', Mastery.mastered],
-        ].map(([label, val]) =>
-          el(
-            'button',
-            {
-              type: 'button',
-              className: `chip ${filter === val ? 'selected' : ''}`,
-              onClick: () => {
-                filter = val;
-                nav.rerender();
-              },
-            },
-            label
-          )
+        { className: 'bio-card r20 overview-card' },
+        el(
+          'div',
+          { className: 'overview-grid' },
+          statCell(counts.mastered, '已掌握', 'var(--mastery-mastered)'),
+          el('div', { className: 'overview-vdiv' }),
+          statCell(counts.practicing, '练习中', 'var(--mastery-practicing)'),
+          el('div', { className: 'overview-vdiv' }),
+          statCell(counts.unknown, '未掌握', 'var(--mastery-unknown)')
+        ),
+        el('div', { style: { marginTop: '12px' } }, buildHairline()),
+        el(
+          'div',
+          { style: { marginTop: '10px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--on-surface-variant)' } },
+          el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('bolt', 14)),
+          el('span', null, `练过 ${seenTotal} / ${questions.length} 题`)
         )
       );
 
+      const filters = [null, Mastery.unknown, Mastery.practicing, Mastery.mastered];
+      const segFilter = buildBioSegmented({
+        labels: ['全部', '未掌握', '练习中', '已掌握'],
+        values: filters,
+        selected: Math.max(0, filters.indexOf(filter)),
+        heightClass: 'h42',
+        onChanged: (nextFilter) => {
+          filter = nextFilter;
+          nav.rerender();
+        },
+      });
+
       const listEl =
         visible.length === 0
-          ? el('div', { className: 'empty-state' }, '还没有记录')
+          ? el(
+              'div',
+              { className: 'empty-box' },
+              el('div', { className: 'empty-icon-box' }, icon('timeline', 25)),
+              el('div', { className: 'empty-title' }, '这一档还没有记录'),
+              el(
+                'div',
+                { className: 'empty-sub' },
+                '练过的题会按掌握度归档；连续答对两次会进入「已掌握」。'
+              )
+            )
           : el(
               'div',
               null,
@@ -121,18 +169,22 @@ export function createRecordsSession({ state, nav, book }) {
                       }
                     },
                   },
-                  el('span', {
-                    className: 'dot dot-lg',
-                    style: { background: masteryColor(p.mastery), marginTop: '6px' },
-                  }),
                   el(
                     'div',
-                    { className: 'tile-main' },
-                    el('div', { className: 'record-stem' }, q.displayStem),
+                    { className: 'record-top-row' },
+                    el('span', { className: 'dot dot-lg', style: { background: masteryColor(p.mastery) } }),
+                    el('div', { className: 'record-stem' }, q.displayStem)
+                  ),
+                  el(
+                    'div',
+                    { className: 'record-meta-row indent' },
+                    el('span', { className: 'record-unit' }, q.unit || book.name),
+                    el('span', { className: 'record-counts' }, `练 ${p.seen} · 错 ${p.wrong}`),
                     el(
                       'div',
-                      { className: 'record-sub' },
-                      `${q.unit || book.name} · 练 ${p.seen} 次 · 错 ${p.wrong} 次 · ${Mastery.label(p.mastery)}`
+                      { className: 'record-right-group' },
+                      buildMasteryPill(p.mastery, true),
+                      el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
                     )
                   )
                 );
@@ -142,7 +194,7 @@ export function createRecordsSession({ state, nav, book }) {
       const detailPane = !selected
         ? el(
             'div',
-            { className: 'card' },
+            { className: 'bio-card hint-tint' },
             el(
               'div',
               { className: 'card-header-row' },
@@ -155,66 +207,37 @@ export function createRecordsSession({ state, nav, book }) {
               '点左侧任意一条记录，这里显示完整题干、标准答案、解析与练习次数。'
             )
           )
-        : (() => {
-            const p = state.progressOf(selected);
-            return el(
-              'div',
-              { className: 'card' },
-              el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, selected.displayStem),
-              selected.isBlank && selected.blanks.length > 0
-                ? el(
-                    'div',
-                    { style: { marginTop: '12px', fontSize: '13px' } },
-                    `标准答案：${selected.blanks.join('；')}`
-                  )
-                : el(
-                    'div',
-                    { style: { marginTop: '12px', fontSize: '13px' } },
-                    `正确答案：${selected.answer ? '正确' : '错误'}`
-                  ),
-              selected.analysis
-                ? el(
-                    'div',
-                    {
-                      style: {
-                        marginTop: '10px',
-                        fontSize: '13px',
-                        lineHeight: '1.6',
-                        color: 'var(--on-surface-variant)',
-                      },
-                    },
-                    selected.analysis
-                  )
-                : null,
-              el(
-                'div',
-                {
-                  style: {
-                    marginTop: '12px',
-                    fontSize: '12px',
-                    color: 'var(--on-surface-variant)',
-                  },
-                },
-                `练 ${p.seen} 次 · 错 ${p.wrong} 次 · ${Mastery.label(p.mastery)}`
-              )
-            );
-          })();
+        : el('div', { className: 'bio-card' }, buildDetailBody(selected));
 
       return el(
         'div',
         null,
-        buildAppBar({ title: '练习记录', onLeading: () => nav.pop() }),
+        buildCustomHeader({
+          leadingIcon: 'arrowBack',
+          onLeading: () => nav.pop(),
+          title: '练习记录',
+          trailing: el('span', { className: 'bio-header-count' }, `${visible.length} 题`),
+        }),
         el(
           'div',
           { className: 'page-shell wide-max' },
           el(
             'div',
             { className: 'two-pane' },
-            el('div', null, chips, listEl),
+            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, listEl),
             el('div', { className: 'col-stack' }, detailPane)
           )
         )
       );
     },
   };
+}
+
+function statCell(value, label, color) {
+  return el(
+    'div',
+    { className: 'overview-cell' },
+    el('div', { className: 'overview-num', style: { color } }, String(value)),
+    el('div', { className: 'overview-label' }, label)
+  );
 }
