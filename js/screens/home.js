@@ -746,7 +746,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
     if (choice === 'lesson') {
       const name = lessons[Math.floor(Math.random() * lessons.length)];
       const items = shuffledCopy(byLesson.get(name));
-      nav.push('blank', { book, questions: items, title: name });
+      nav.push('blank', { book, questions: items, title: name, markDone: true });
       return;
     }
     if (choice === 'five') {

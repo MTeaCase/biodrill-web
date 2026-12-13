@@ -48,7 +48,7 @@ export function renderLessonListScreen({ state, nav, book }) {
             onClick: () => {
               const qs = book.questions.filter((q) => q.lesson === name);
               if (qs.length > 0) {
-                nav.push('blank', { book, questions: qs, title: name });
+                nav.push('blank', { book, questions: qs, title: name, markDone: true });
               }
             },
           },

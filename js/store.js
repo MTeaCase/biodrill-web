@@ -318,7 +318,7 @@ export class AppState {
     list.sort((a, b) => {
       const la = this.progress[a.key]?.lastAt ?? 0;
       const lb = this.progress[b.key]?.lastAt ?? 0;
-      return lb - la;
+      return lb - la || a.ord - b.ord;
     });
     return list;
   }
@@ -330,7 +330,7 @@ export class AppState {
     list.sort((a, b) => {
       const la = this.mistakes[a.key]?.lastAt ?? 0;
       const lb = this.mistakes[b.key]?.lastAt ?? 0;
-      return lb - la;
+      return lb - la || a.ord - b.ord;
     });
     return list;
   }
@@ -425,7 +425,11 @@ export class AppState {
       }
       if (json.mistakes && typeof json.mistakes === 'object') {
         for (const [k, v] of Object.entries(json.mistakes)) {
-          if (v && typeof v === 'object') this.mistakes[k] = createMistake(v);
+          if (!v || typeof v !== 'object') continue;
+          const m = createMistake(v);
+          if (m.wrong > 0 && m.streak < 2) {
+            this.mistakes[k] = m;
+          }
         }
       }
       if (json.daily && typeof json.daily === 'object') {

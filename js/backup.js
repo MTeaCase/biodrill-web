@@ -88,7 +88,10 @@ export const BackupCodec = Object.freeze({
     if (Array.isArray(json.progress)) {
       for (const item of json.progress) {
         if (!item || typeof item !== 'object') continue;
-        const key = makeKey(item.seedId, item.srcId);
+        const seedId = String(item.seedId ?? '');
+        const srcId = Number(item.srcId);
+        if (!seedId || !Number.isFinite(srcId)) continue;
+        const key = makeKey(seedId, srcId);
         const incoming = createProgress(item);
         const current = state.progress[key];
         state.progress[key] = !current
@@ -108,16 +111,37 @@ export const BackupCodec = Object.freeze({
     if (Array.isArray(json.mistakes)) {
       for (const item of json.mistakes) {
         if (!item || typeof item !== 'object') continue;
-        const key = makeKey(item.seedId, item.srcId);
+        const seedId = String(item.seedId ?? '');
+        const srcId = Number(item.srcId);
+        if (!seedId || !Number.isFinite(srcId)) continue;
+        const key = makeKey(seedId, srcId);
         const incoming = createMistake(item);
+        if (incoming.wrong <= 0 || incoming.streak >= 2) continue;
         const current = state.mistakes[key];
-        state.mistakes[key] = !current
-          ? incoming
-          : {
+        if (!current) {
+          const prog = state.progress[key];
+          // 已在更高版本进度里答对掌握并移出错题本的题，不被旧备份重新拉回错题本
+          if (prog && prog.mastery >= 2 && prog.lastCorrect && prog.lastAt >= incoming.lastAt) {
+            continue;
+          }
+          state.mistakes[key] = incoming;
+        } else {
+          const streak =
+            incoming.lastAt > current.lastAt
+              ? incoming.streak
+              : incoming.lastAt < current.lastAt
+                ? current.streak
+                : Math.min(current.streak, incoming.streak);
+          if (streak >= 2) {
+            delete state.mistakes[key];
+          } else {
+            state.mistakes[key] = {
               wrong: Math.max(current.wrong, incoming.wrong),
-              streak: Math.max(current.streak, incoming.streak),
+              streak,
               lastAt: Math.max(current.lastAt, incoming.lastAt),
             };
+          }
+        }
         merged += 1;
       }
     }

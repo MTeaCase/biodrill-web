@@ -1,3 +1,4 @@
+import { Mastery } from '../models.js';
 import {
   buildCustomHeader,
   buildMasteryPill,
@@ -18,16 +19,15 @@ export function createJudgeSession({ state, nav, book, questions }) {
     if (correct !== null) return;
     const q = questions[index];
     const isCorrect = picked !== null && picked === q.answer;
-    const mastery = state.recordAnswer(q, isCorrect);
     correct = isCorrect;
-    after = mastery;
+    after = Mastery.next(state.progressOf(q).mastery, isCorrect);
     if (!isCorrect) {
       wrong.push({
         question: q,
         userAnswer: picked === null ? '不会' : picked ? '正确' : '错误',
       });
     }
-    nav.rerender();
+    after = state.recordAnswer(q, isCorrect);
   }
 
   function next() {

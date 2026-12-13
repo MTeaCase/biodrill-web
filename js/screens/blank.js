@@ -17,13 +17,13 @@ function circled(idx) {
   return idx < CIRCLED_DIGITS.length ? CIRCLED_DIGITS[idx] : String(idx + 1);
 }
 
-export function createBlankSession({ state, nav, book, questions, title }) {
+export function createBlankSession({ state, nav, book, questions, title, markDone = false }) {
   const startedAt = Date.now();
   let index = 0;
   let answered = false;
   let correct = null;
   let blankResults = [];
-  let values = new Array(questions[0].blanks.length).fill('');
+  let values = new Array(questions[0]?.blanks?.length ?? 0).fill('');
   const wrong = [];
   const pending = [];
 
@@ -52,14 +52,13 @@ export function createBlankSession({ state, nav, book, questions, title }) {
       (ans, i) => normalizeBlankAnswer(trimmed[i] ?? '') === normalizeBlankAnswer(ans)
     );
     const ok = results.every(Boolean);
-    state.recordAnswer(q, ok);
     answered = true;
     correct = ok;
     blankResults = results;
     if (!ok) {
       wrong.push({ question: q, userAnswer: trimmed.join('；') });
     }
-    nav.rerender();
+    state.recordAnswer(q, ok);
   }
 
   function next() {
@@ -72,7 +71,7 @@ export function createBlankSession({ state, nav, book, questions, title }) {
   }
 
   function finish() {
-    if (title !== '随机 5 题') {
+    if (markDone) {
       state.markLessonDone(book.seedId, title);
     }
     if (aiMode() && pending.length > 0) {
