@@ -24,7 +24,7 @@ export function createMistakesSession({ state, nav, book }) {
         el(
           'div',
           { style: { padding: '4px 14px 16px' } },
-          q.unit
+          q.unitLabel
             ? el(
                 'div',
                 {
@@ -36,7 +36,7 @@ export function createMistakesSession({ state, nav, book }) {
                     marginBottom: '8px',
                   },
                 },
-                q.unit
+                q.unitLabel
               )
             : null,
           el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
@@ -171,7 +171,7 @@ export function createMistakesSession({ state, nav, book }) {
                   el(
                     'div',
                     { className: 'record-meta-row' },
-                    el('span', { className: 'record-unit' }, q.unit || book.name),
+                    el('span', { className: 'record-unit' }, q.shortUnit || book.name),
                     el('span', { className: 'wrong-count-pill' }, `错 ${m.wrong} 次`),
                     el('span', { style: { flexShrink: '0' } }, `连对 ${m.streak}`),
                     el(
@@ -219,7 +219,7 @@ export function createMistakesSession({ state, nav, book }) {
           ? el(
               'div',
               { className: 'bio-card', style: { padding: '16px 18px 18px' } },
-              selected.unit
+              selected.unitLabel
                 ? el(
                     'div',
                     {
@@ -231,7 +231,7 @@ export function createMistakesSession({ state, nav, book }) {
                         marginBottom: '8px',
                       },
                     },
-                    selected.unit
+                    selected.unitLabel
                   )
                 : null,
               el('div', { style: { fontSize: '14.5px', lineHeight: '1.7' } }, selected.displayStem),

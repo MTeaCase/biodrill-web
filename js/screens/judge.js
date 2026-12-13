@@ -181,12 +181,12 @@ export function createJudgeSession({ state, nav, book, questions }) {
       const stemCard = el(
         'div',
         { className: 'bio-card grad stem-card' },
-        q.unit
+        q.unitLabel
           ? el(
               'div',
               { className: 'stem-unit-row' },
               el('span', { className: 'stem-unit-dot' }),
-              el('span', { className: 'stem-unit-text' }, q.unit)
+              el('span', { className: 'stem-unit-text' }, q.unitLabel)
             )
           : null,
         el('div', { className: 'stem-text' }, q.stem)

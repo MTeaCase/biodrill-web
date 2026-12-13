@@ -302,16 +302,32 @@ export function renderHomeScreen({ state, nav, uiState }) {
     )
   );
 
-  function unitsOf(book) {
-    const units = [];
-    const seen = new Set();
+  function scopeMetaOf(book) {
+    const hasLessons = book.questions.some((q) => q.lesson.trim().length > 0);
+    const groups = [];
+    const groupMap = new Map();
+    const leaves = [];
+    const seenLeaves = new Set();
+
     for (const q of book.questions) {
-      const u = q.unit.trim();
-      if (!u || seen.has(u)) continue;
-      seen.add(u);
-      units.push(u);
+      const leaf = q.scopeKey;
+      if (!leaf) continue;
+      if (!seenLeaves.has(leaf)) {
+        seenLeaves.add(leaf);
+        leaves.push(leaf);
+      }
+      if (hasLessons) {
+        const ch = q.unit.trim() || '其他';
+        let grp = groupMap.get(ch);
+        if (!grp) {
+          grp = { chapter: ch, lessons: [] };
+          groupMap.set(ch, grp);
+          groups.push(grp);
+        }
+        if (!grp.lessons.includes(leaf)) grp.lessons.push(leaf);
+      }
     }
-    return units;
+    return { hasLessons, groups, leaves };
   }
 
   function selectedUnits(book) {
@@ -321,19 +337,33 @@ export function renderHomeScreen({ state, nav, uiState }) {
   function scopedQuestions(book) {
     const chosen = selectedUnits(book);
     if (chosen.size === 0) return book.questions;
-    const scoped = book.questions.filter((q) => chosen.has(q.unit.trim()));
+    const scoped = book.questions.filter((q) => chosen.has(q.scopeKey));
     return scoped.length === 0 ? book.questions : scoped;
   }
 
-  function unitStat(book, unit) {
+  function scopeStat(book, matchFn) {
     let total = 0;
     let seen = 0;
     for (const q of book.questions) {
-      if (q.unit.trim() !== unit) continue;
+      if (!matchFn(q)) continue;
       total += 1;
       if ((state.progress[q.key]?.seen ?? 0) > 0) seen += 1;
     }
     return { total, seen };
+  }
+
+  function formatScopeFilterLabel(book, scopeMeta, chosen, scopedLen) {
+    if (chosen.size === 0) return `全部 · ${book.questions.length} 题`;
+    if (chosen.size === 1) return `${Array.from(chosen)[0]} · ${scopedLen} 题`;
+    if (scopeMeta.hasLessons) {
+      const exactChapter = scopeMeta.groups.find(
+        (g) =>
+          g.lessons.length === chosen.size && g.lessons.every((lesson) => chosen.has(lesson))
+      );
+      if (exactChapter) return `${exactChapter.chapter} · ${scopedLen} 题`;
+      return `已选 ${chosen.size} 节 · ${scopedLen} 题`;
+    }
+    return `已选 ${chosen.size} 章 · ${scopedLen} 题`;
   }
 
   function buildBankCard(book, s, bookList) {
@@ -343,15 +373,10 @@ export function renderHomeScreen({ state, nav, uiState }) {
         ? 0
         : Math.round((s.completedLessons * 100) / s.totalLessons)
       : s.percentSeen;
-    const units = blankMode ? [] : unitsOf(book);
+    const scopeMeta = blankMode ? { hasLessons: false, groups: [], leaves: [] } : scopeMetaOf(book);
     const chosen = selectedUnits(book);
     const scoped = scopedQuestions(book);
-    const filterLabel =
-      chosen.size === 0
-        ? `全部 · ${book.questions.length} 题`
-        : chosen.size === 1
-          ? `${Array.from(chosen)[0]} · ${scoped.length} 题`
-          : `已选 ${chosen.size} 章 · ${scoped.length} 题`;
+    const filterLabel = formatScopeFilterLabel(book, scopeMeta, chosen, scoped.length);
 
     return el(
       'div',
@@ -385,13 +410,13 @@ export function renderHomeScreen({ state, nav, uiState }) {
           ? `${book.subtitle} · ${s.totalLessons} 课 · ${s.total} 题`
           : `${book.subtitle} · ${s.total} 题`
       ),
-      !blankMode && units.length > 1
+      !blankMode && scopeMeta.leaves.length > 1
         ? el(
             'button',
             {
               type: 'button',
               className: 'unit-filter-btn',
-              onClick: () => pickUnits(book, units),
+              onClick: () => pickUnits(book, scopeMeta),
             },
             el('span', { style: { display: 'flex', color: 'var(--on-surface-variant)' } }, icon('filter', 18)),
             el('span', { className: 'unit-filter-label' }, '章节范围'),
@@ -600,16 +625,20 @@ export function renderHomeScreen({ state, nav, uiState }) {
     }
   }
 
-  async function pickUnits(book, units) {
+  async function pickUnits(book, scopeMeta) {
+    const { hasLessons, groups, leaves } = scopeMeta;
     let temp = new Set(selectedUnits(book));
     const subEl = el('span');
+
+    const normalizeTemp = (next) =>
+      next.size === 0 || next.size >= leaves.length ? new Set() : next;
 
     const renderList = (container) => {
       container.innerHTML = '';
       const all = temp.size === 0;
       subEl.textContent = all
         ? '本轮从整本题库抽题'
-        : `本轮只从所选 ${temp.size} 章抽题，总进度不受影响`;
+        : `本轮只从所选 ${temp.size} ${hasLessons ? '节' : '章'}抽题，总进度不受影响`;
 
       container.appendChild(
         el(
@@ -633,35 +662,102 @@ export function renderHomeScreen({ state, nav, uiState }) {
         )
       );
 
-      for (const u of units) {
-        const st = unitStat(book, u);
+      if (!hasLessons) {
+        for (const u of leaves) {
+          const st = scopeStat(book, (q) => q.scopeKey === u);
+          container.appendChild(
+            el(
+              'label',
+              { className: 'check-row', style: { cursor: 'pointer' } },
+              el('input', {
+                type: 'checkbox',
+                className: 'check-box',
+                checked: all || temp.has(u),
+                onChange: (e) => {
+                  const next = temp.size === 0 ? new Set(leaves) : new Set(temp);
+                  if (e.target.checked) next.add(u);
+                  else next.delete(u);
+                  temp = normalizeTemp(next);
+                  renderList(container);
+                },
+              }),
+              el(
+                'div',
+                { className: 'tile-main' },
+                el('div', { className: 'tile-title', style: { fontWeight: '500' } }, u),
+                el('div', { className: 'tile-sub' }, `共 ${st.total} 题 · 已练 ${st.seen} · 剩 ${st.total - st.seen}`)
+              )
+            )
+          );
+        }
+        return;
+      }
+
+      for (const grp of groups) {
+        const chStat = scopeStat(book, (q) => (q.unit.trim() || '其他') === grp.chapter);
+        const chAll = all || grp.lessons.every((l) => temp.has(l));
+        const chSome = !all && grp.lessons.some((l) => temp.has(l));
+        const chBox = el('input', {
+          type: 'checkbox',
+          className: 'check-box',
+          checked: chAll,
+          onChange: (e) => {
+            const next = temp.size === 0 ? new Set(leaves) : new Set(temp);
+            for (const l of grp.lessons) {
+              if (e.target.checked) next.add(l);
+              else next.delete(l);
+            }
+            temp = normalizeTemp(next);
+            renderList(container);
+          },
+        });
+        chBox.indeterminate = chSome && !chAll;
+
         container.appendChild(
           el(
             'label',
-            { className: 'check-row', style: { cursor: 'pointer' } },
-            el('input', {
-              type: 'checkbox',
-              className: 'check-box',
-              checked: all || temp.has(u),
-              onChange: (e) => {
-                const next = temp.size === 0 ? new Set(units) : new Set(temp);
-                if (e.target.checked) {
-                  next.add(u);
-                } else {
-                  next.delete(u);
-                }
-                temp = next.size === 0 || next.size >= units.length ? new Set() : next;
-                renderList(container);
-              },
-            }),
+            { className: 'check-row chapter-group-row', style: { cursor: 'pointer' } },
+            chBox,
             el(
               'div',
               { className: 'tile-main' },
-              el('div', { className: 'tile-title', style: { fontWeight: '500' } }, u),
-              el('div', { className: 'tile-sub' }, `共 ${st.total} 题 · 已练 ${st.seen} · 剩 ${st.total - st.seen}`)
+              el('div', { className: 'tile-title' }, grp.chapter),
+              el(
+                'div',
+                { className: 'tile-sub' },
+                `${grp.lessons.length} 节 · 共 ${chStat.total} 题 · 已练 ${chStat.seen} · 剩 ${chStat.total - chStat.seen}`
+              )
             )
           )
         );
+
+        for (const lesson of grp.lessons) {
+          const st = scopeStat(book, (q) => q.scopeKey === lesson);
+          container.appendChild(
+            el(
+              'label',
+              { className: 'check-row section-child-row', style: { cursor: 'pointer' } },
+              el('input', {
+                type: 'checkbox',
+                className: 'check-box',
+                checked: all || temp.has(lesson),
+                onChange: (e) => {
+                  const next = temp.size === 0 ? new Set(leaves) : new Set(temp);
+                  if (e.target.checked) next.add(lesson);
+                  else next.delete(lesson);
+                  temp = normalizeTemp(next);
+                  renderList(container);
+                },
+              }),
+              el(
+                'div',
+                { className: 'tile-main' },
+                el('div', { className: 'tile-title', style: { fontWeight: '500', fontSize: '13.5px' } }, lesson),
+                el('div', { className: 'tile-sub' }, `共 ${st.total} 题 · 已练 ${st.seen} · 剩 ${st.total - st.seen}`)
+              )
+            )
+          );
+        }
       }
     };
 
@@ -706,7 +802,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
     });
 
     if (!result) return;
-    if (result.size === 0 || result.size >= units.length) {
+    if (result.size === 0 || result.size >= leaves.length) {
       uiState.unitFilter.delete(book.seedId);
     } else {
       uiState.unitFilter.set(book.seedId, result);

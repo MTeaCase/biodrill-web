@@ -77,6 +77,21 @@ export class Question {
   get segments() {
     return this.stem.split(TEMPLATE_RE);
   }
+
+  /** 用于章节/课节筛选的精确粒度键：有 lesson（节）优先按节，否则按 unit（章/专题单元）。 */
+  get scopeKey() {
+    return (this.lesson || this.unit).trim();
+  }
+
+  /** 展示用简短单元标签（列表行）。 */
+  get shortUnit() {
+    return this.lesson || this.unit;
+  }
+
+  /** 展示用完整位置标签（答题卡/详情卡）。 */
+  get unitLabel() {
+    return this.lesson && this.unit ? `${this.unit} · ${this.lesson}` : this.lesson || this.unit;
+  }
 }
 
 export class BankBook {

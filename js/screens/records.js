@@ -30,7 +30,7 @@ export function createRecordsSession({ state, nav, book }) {
     return el(
       'div',
       null,
-      q.unit
+      q.unitLabel
         ? el(
             'div',
             {
@@ -42,7 +42,7 @@ export function createRecordsSession({ state, nav, book }) {
                 marginBottom: '8px',
               },
             },
-            q.unit
+            q.unitLabel
           )
         : null,
       el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
@@ -178,7 +178,7 @@ export function createRecordsSession({ state, nav, book }) {
                   el(
                     'div',
                     { className: 'record-meta-row indent' },
-                    el('span', { className: 'record-unit' }, q.unit || book.name),
+                    el('span', { className: 'record-unit' }, q.shortUnit || book.name),
                     el('span', { className: 'record-counts' }, `练 ${p.seen} · 错 ${p.wrong}`),
                     el(
                       'div',
