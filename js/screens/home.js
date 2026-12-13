@@ -122,7 +122,9 @@ export function renderHomeScreen({ state, nav, uiState }) {
         el(
           'span',
           { className: 'kicker-hint' },
-          state.mode === 'blank' ? '五本教材 · 503 题' : '三本题库 · 章节可筛'
+          state.mode === 'blank'
+            ? `${state.blankBooks.length} 本教材 · ${state.blankBooks.reduce((sum, b) => sum + b.questions.length, 0)} 题`
+            : `${state.judgeBooks.length} 本题库 · 章节可筛`
         )
       ),
       modeSeg()

@@ -13,9 +13,13 @@ import {
 import { WebStorage } from './storage.js';
 
 export const ASSET_BANKS = [
+  'assets/banks/bank_book_bx1.json',
+  'assets/banks/bank_book_bx2.json',
   'assets/banks/bank_book_sxb1.json',
   'assets/banks/bank_book_sxb2.json',
+  'assets/banks/bank_book_sxb3.json',
   'assets/banks/bank_topic_sxb1.json',
+  'assets/banks/bank_topic_history.json',
 ];
 
 export const BLANK_BANKS = [
