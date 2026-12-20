@@ -10,7 +10,7 @@ import {
   openDialog,
   showToast,
 } from '../ui/components.js';
-import { appVersion } from '../version.js';
+import { apkVersion, webVersion } from '../version.js';
 
 export function createSettingsSession({ state, nav }) {
   let showKey = false;
@@ -49,7 +49,7 @@ export function createSettingsSession({ state, nav }) {
   async function confirmClear() {
     const first = await openDialog({
       title: '清空练习数据？',
-      body: '会删除练习记录、掌握度、每日打卡、错题本与已完成课节；题库、备份与偏好保留。',
+      body: '会删除练习记录、掌握度、每日打卡、错题本、已完成课节与收藏；题库、备份与偏好保留。',
       actions: [
         { label: '取消', value: false, variant: 'ghost' },
         { label: '继续', value: true, variant: 'ghost' },
@@ -148,7 +148,7 @@ export function createSettingsSession({ state, nav }) {
         'div',
         null,
         el('div', { style: { fontWeight: '700', color: 'var(--on-surface)' } }, '生物练习 · BioDrill'),
-        el('div', { style: { fontSize: '12px', marginTop: '6px' } }, `原生 Web 版 v${appVersion}`),
+        el('div', { style: { fontSize: '12px', marginTop: '6px' } }, `原生 Web 版 v${webVersion}（安卓版 v${apkVersion}）`),
         el('div', { style: { fontSize: '12px', marginTop: '12px', lineHeight: '1.6' } }, '题目资源如有侵权请联系删除。')
       ),
       actions: [{ label: '好的', value: true, variant: 'ghost' }],
@@ -232,7 +232,7 @@ export function createSettingsSession({ state, nav }) {
         el(
           'div',
           { className: 'muted-hint', style: { padding: '6px 14px 8px' } },
-          '备份只含进度、错题与打卡，不含 API Key。恢复是合并，不会降低已有进度。'
+          '备份只含进度、错题、打卡、课节与收藏，不含 API Key。恢复是合并，不会降低已有进度。'
         )
       );
 
@@ -410,7 +410,7 @@ export function createSettingsSession({ state, nav }) {
           trailing: el(
             'span',
             { style: { fontSize: '11.5px', color: 'var(--on-surface-variant)' } },
-            appVersion
+            `v${webVersion}`
           ),
           onClick: showAbout,
         })
@@ -423,7 +423,7 @@ export function createSettingsSession({ state, nav }) {
           leadingIcon: 'arrowBack',
           onLeading: () => nav.pop(),
           title: '设置',
-          trailing: el('span', { className: 'bio-header-pill' }, appVersion),
+          trailing: el('span', { className: 'bio-header-pill' }, `v${webVersion}`),
         }),
         el(
           'div',

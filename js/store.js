@@ -10,6 +10,7 @@ import {
   parseJudgeBank,
   todayKey,
 } from './models.js';
+import { PointStatusFilter, parsePointBank } from './point_bank.js';
 import { WebStorage } from './storage.js';
 
 export const ASSET_BANKS = [
@@ -55,6 +56,14 @@ export const BLANK_BANKS = [
   },
 ];
 
+export const POINT_BANKS = [
+  { seed: 'kp-bx1', asset: 'assets/banks/kp_bx1.json' },
+  { seed: 'kp-bx2', asset: 'assets/banks/kp_bx2.json' },
+  { seed: 'kp-sxb1', asset: 'assets/banks/kp_sxb1.json' },
+  { seed: 'kp-sxb2', asset: 'assets/banks/kp_sxb2.json' },
+  { seed: 'kp-sxb3', asset: 'assets/banks/kp_sxb3.json' },
+];
+
 async function defaultLoadText(path) {
   const res = await fetch(path);
   if (!res.ok) {
@@ -73,16 +82,19 @@ export class AppState {
     this._now = now;
     this.judgeBooks = [];
     this.blankBooks = [];
+    this.pointBooks = [];
     this._blankData = new Map();
 
     this.progress = {};
     this.mistakes = {};
     this.daily = {};
     this.lessonsDone = {};
+    this.favorites = new Set();
 
     this.theme = 'system';
     this.mode = 'judge';
     this.count = 10;
+    this.pointSeed = '';
     this.inviteCode = '';
     this.unlocked = false;
     this.aiGrading = false;
@@ -155,6 +167,11 @@ export class AppState {
           questions: parsed.questions,
         })
       );
+    }
+
+    const pointTexts = await Promise.all(POINT_BANKS.map((def) => loadText(def.asset)));
+    for (let i = 0; i < POINT_BANKS.length; i++) {
+      this.pointBooks.push(parsePointBank(pointTexts[i], POINT_BANKS[i].seed));
     }
 
     this._ready = true;
@@ -292,6 +309,7 @@ export class AppState {
     this.mistakes = {};
     this.daily = {};
     this.lessonsDone = {};
+    this.favorites = new Set();
     this.saveNow();
     this.notify();
   }
@@ -341,6 +359,160 @@ export class AppState {
 
   mistakeOf(question) {
     return this.mistakes[question.key] ?? createMistake();
+  }
+
+  // ---------------------------------------------------------------- 知识点快过
+
+  recordPoint(point, remembered) {
+    return this.recordAnswer(point.toQuestion(), remembered);
+  }
+
+  pointStats(book) {
+    let seen = 0;
+    let unmastered = 0;
+    let practicing = 0;
+    let mastered = 0;
+
+    for (const point of book.points) {
+      const p = this.progress[point.toQuestion().key];
+      if (!p || p.seen === 0) {
+        unmastered += 1;
+        continue;
+      }
+      seen += 1;
+      switch (p.mastery) {
+        case Mastery.unknown:
+          unmastered += 1;
+          break;
+        case Mastery.practicing:
+          practicing += 1;
+          break;
+        case Mastery.mastered:
+          mastered += 1;
+          break;
+      }
+    }
+
+    const total = book.points.length;
+    const fresh = Math.max(0, Math.min(total, total - seen));
+    const percentSeen = total <= 0 ? 0 : Math.round((seen * 100) / total);
+    return { total, seen, unmastered, practicing, mastered, fresh, percentSeen };
+  }
+
+  pointStatusOf(point) {
+    const key = point.toQuestion().key;
+    const p = this.progress[key];
+    const seen = p?.seen ?? 0;
+    const mastery = p?.mastery ?? Mastery.unknown;
+    if (seen === 0) return PointStatusFilter.FRESH;
+    if (mastery === Mastery.mastered) return PointStatusFilter.MASTERED;
+    if (Object.prototype.hasOwnProperty.call(this.mistakes, key) || mastery === Mastery.unknown) {
+      return PointStatusFilter.REVIEW;
+    }
+    return PointStatusFilter.PRACTICING;
+  }
+
+  filterPoints(book, sections = new Set(), filter = PointStatusFilter.ALL) {
+    const scoped =
+      !sections || sections.size === 0
+        ? book.points
+        : book.points.filter((p) => sections.has(p.sectionKey));
+    if (filter === PointStatusFilter.ALL) return scoped;
+    return scoped.filter((p) => this.pointStatusOf(p) === filter);
+  }
+
+  pointStatusCounts(book, sections = new Set()) {
+    const scoped =
+      !sections || sections.size === 0
+        ? book.points
+        : book.points.filter((p) => sections.has(p.sectionKey));
+    const counts = {
+      [PointStatusFilter.ALL]: scoped.length,
+      [PointStatusFilter.FRESH]: 0,
+      [PointStatusFilter.PRACTICING]: 0,
+      [PointStatusFilter.MASTERED]: 0,
+      [PointStatusFilter.REVIEW]: 0,
+    };
+    for (const p of scoped) {
+      const status = this.pointStatusOf(p);
+      counts[status] = (counts[status] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  snapshotPoint(point) {
+    const key = point.toQuestion().key;
+    const day = todayKey();
+    const prog = this.progress[key];
+    const mistake = this.mistakes[key];
+    const daily = this.daily[day];
+    return {
+      key,
+      progress: prog ? { ...prog } : null,
+      mistake: mistake ? { ...mistake } : null,
+      dailyKey: day,
+      daily: daily ? { ...daily } : null,
+    };
+  }
+
+  restorePoint(snapshot) {
+    if (!snapshot) return;
+    if (snapshot.progress === null) {
+      delete this.progress[snapshot.key];
+    } else {
+      this.progress[snapshot.key] = { ...snapshot.progress };
+    }
+    if (snapshot.mistake === null) {
+      delete this.mistakes[snapshot.key];
+    } else {
+      this.mistakes[snapshot.key] = { ...snapshot.mistake };
+    }
+    if (snapshot.daily === null) {
+      delete this.daily[snapshot.dailyKey];
+    } else {
+      this.daily[snapshot.dailyKey] = { ...snapshot.daily };
+    }
+    this._scheduleSave();
+    this.notify();
+  }
+
+  // ---------------------------------------------------------------- 收藏
+
+  isFavorite(key) {
+    return this.favorites.has(key);
+  }
+
+  toggleFavorite(key) {
+    if (!key) return false;
+    if (this.favorites.has(key)) {
+      this.favorites.delete(key);
+      this._scheduleSave();
+      this.notify();
+      return false;
+    }
+    this.favorites.add(key);
+    this._scheduleSave();
+    this.notify();
+    return true;
+  }
+
+  setFavorite(key, favorite) {
+    if (!key) return;
+    const had = this.favorites.has(key);
+    const want = Boolean(favorite);
+    if (had === want) return;
+    if (want) this.favorites.add(key);
+    else this.favorites.delete(key);
+    this._scheduleSave();
+    this.notify();
+  }
+
+  setPointSeed(seedId) {
+    const next = String(seedId ?? '');
+    if (this.pointSeed === next) return;
+    this.pointSeed = next;
+    this._scheduleSave();
+    this.notify();
   }
 
   // ---------------------------------------------------------------- 偏好
@@ -442,11 +614,18 @@ export class AppState {
           if (typeof v === 'number') this.lessonsDone[k] = Math.trunc(v);
         }
       }
+      if (Array.isArray(json.favorites)) {
+        for (const rawKey of json.favorites) {
+          const k = String(rawKey ?? '').trim();
+          if (k) this.favorites.add(k);
+        }
+      }
       const prefs = json.prefs;
       if (prefs && typeof prefs === 'object') {
         if (typeof prefs.theme === 'string') this.theme = prefs.theme;
         if (typeof prefs.mode === 'string') this.mode = prefs.mode;
         if (typeof prefs.count === 'number') this.count = Math.trunc(prefs.count);
+        if (typeof prefs.pointSeed === 'string') this.pointSeed = prefs.pointSeed;
         if (typeof prefs.invite === 'string') this.inviteCode = prefs.invite;
         if (typeof prefs.unlocked === 'boolean') this.unlocked = prefs.unlocked;
         if (typeof prefs.ai === 'boolean') this.aiGrading = prefs.ai;
@@ -479,10 +658,12 @@ export class AppState {
       mistakes: this.mistakes,
       daily: this.daily,
       lessons: this.lessonsDone,
+      favorites: [...this.favorites].sort(),
       prefs: {
         theme: this.theme,
         mode: this.mode,
         count: this.count,
+        pointSeed: this.pointSeed,
         invite: this.inviteCode,
         unlocked: this.unlocked,
         ai: this.aiGrading,

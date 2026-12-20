@@ -9,6 +9,8 @@ import { createRecordsSession } from './screens/records.js';
 import { createMistakesSession } from './screens/mistakes.js';
 import { createSettingsSession } from './screens/settings.js';
 import { renderPrivacyScreen } from './screens/privacy.js';
+import { createPointFlashcardSession } from './screens/point_flashcard.js';
+import { createSearchSession } from './screens/search.js';
 
 const appRoot = document.getElementById('app');
 const themeMeta = document.getElementById('meta-theme-color');
@@ -17,6 +19,7 @@ const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
 const homeUiState = {
   kind: 'book',
   selectedSeed: '',
+  pointSeed: '',
   unitFilter: new Map(),
 };
 
@@ -55,6 +58,10 @@ function buildRoute(name, params = {}) {
       return { name, ...createSettingsSession({ state: appState, nav }) };
     case 'privacy':
       return { name, render: () => renderPrivacyScreen({ nav }) };
+    case 'point':
+      return { name, ...createPointFlashcardSession({ state: appState, nav, ...params }) };
+    case 'search':
+      return { name, ...createSearchSession({ state: appState, nav, ...params }) };
     default:
       return buildRoute('home');
   }

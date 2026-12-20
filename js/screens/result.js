@@ -10,10 +10,30 @@ import {
   icon,
 } from '../ui/components.js';
 
-export function createResultSession({ nav, title, total, correct, wrong, elapsedMs, aiRun }) {
+export function createResultSession({
+  nav,
+  title,
+  total,
+  correct,
+  wrong,
+  elapsedMs,
+  aiRun,
+  onRetryWrong = null,
+  onRetryAll = null,
+}) {
   if (!aiRun) {
     return {
-      render: () => renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }),
+      render: () =>
+        renderStaticResult({
+          nav,
+          title,
+          total,
+          correct,
+          wrong,
+          elapsedMs,
+          onRetryWrong,
+          onRetryAll,
+        }),
     };
   }
 
@@ -50,6 +70,7 @@ export function createResultSession({ nav, title, total, correct, wrong, elapsed
               userAnswer: r.userAnswer,
               note: r.reason || r.question.analysis,
             }));
+          const wrongQs = wrongs.map((item) => item.question);
           root.appendChild(
             renderStaticResult({
               nav,
@@ -59,6 +80,9 @@ export function createResultSession({ nav, title, total, correct, wrong, elapsed
               wrong: wrongs,
               elapsedMs: aiRun.elapsedMs,
               alreadyAnimated: false,
+              onRetryWrong:
+                wrongQs.length > 0 && onRetryWrong ? () => onRetryWrong(wrongQs) : null,
+              onRetryAll,
             })
           );
           return;
@@ -243,7 +267,16 @@ export function createResultSession({ nav, title, total, correct, wrong, elapsed
   };
 }
 
-function renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }) {
+function renderStaticResult({
+  nav,
+  title,
+  total,
+  correct,
+  wrong,
+  elapsedMs,
+  onRetryWrong = null,
+  onRetryAll = null,
+}) {
   const percent = total === 0 ? 0 : Math.round((correct * 100) / total);
   const scoreEl = el('div', { className: 'result-score' }, '0%');
   animateCount(scoreEl, percent);
@@ -317,15 +350,50 @@ function renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }) {
           })
         );
 
+  const retryWrongBtn =
+    wrong.length > 0 && onRetryWrong
+      ? el(
+          'button',
+          {
+            type: 'button',
+            className: 'bio-btn press-scale',
+            onClick: () => onRetryWrong(),
+          },
+          icon('replay', 20),
+          el('span', null, `重练本轮错题（${wrong.length}）`)
+        )
+      : null;
+
+  const retryAllBtn = onRetryAll
+    ? el(
+        'button',
+        {
+          type: 'button',
+          className: retryWrongBtn ? 'btn-tonal press-scale' : 'bio-btn press-scale',
+          onClick: () => onRetryAll(),
+        },
+        icon('repeat', 19),
+        el('span', null, '再练一轮')
+      )
+    : null;
+
   const backBtn = el(
     'button',
     {
       type: 'button',
-      className: 'bio-btn press-scale',
+      className: retryWrongBtn || retryAllBtn ? 'btn-tonal press-scale' : 'bio-btn press-scale',
       onClick: () => nav.popToRoot(),
     },
     icon('home', 20),
     el('span', null, '返回首页')
+  );
+
+  const actionsArea = el(
+    'div',
+    { className: 'result-back-area col-stack', style: { gap: '10px' } },
+    retryWrongBtn,
+    retryAllBtn,
+    backBtn
   );
 
   return el(
@@ -346,7 +414,7 @@ function renderStaticResult({ nav, title, total, correct, wrong, elapsedMs }) {
         { className: 'result-layout' },
         el('div', { className: 'result-score-area' }, scoreCard),
         el('div', { className: 'result-wrongs-area' }, wrongPane),
-        el('div', { className: 'result-back-area' }, backBtn)
+        actionsArea
       )
     )
   );

@@ -66,6 +66,14 @@ const ICONS = {
     '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   bookmark:
     '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  bookmarkFilled:
+    '<path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>',
+  search:
+    '<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M20 20l-4.2-4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  undo:
+    '<path d="M9 7L4 12l5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12h10a6 6 0 1 1 0 12h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" transform="translate(0 -3)"/>',
+  cancel:
+    '<circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.16"/><path d="M15 9l-6 6M9 9l6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   filter:
     '<path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   lightbulb:
@@ -471,6 +479,25 @@ export function formatDuration(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   if (seconds < 60) return `${seconds} 秒`;
   return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
+}
+
+export function buildBookmarkButton({ active, onToggle, size = 40, ariaLabel = '收藏' }) {
+  return el(
+    'button',
+    {
+      type: 'button',
+      className: `circle-icon-btn bookmark-btn ${active ? 'is-fav' : ''}`,
+      style: { width: `${size}px`, height: `${size}px` },
+      title: active ? '取消收藏' : '收藏',
+      'aria-label': active ? `取消${ariaLabel}` : ariaLabel,
+      'aria-pressed': active ? 'true' : 'false',
+      onClick: (e) => {
+        e.stopPropagation();
+        onToggle?.();
+      },
+    },
+    icon(active ? 'bookmarkFilled' : 'bookmark', Math.round(size * 0.48))
+  );
 }
 
 export function animateCount(targetEl, targetValue, durationMs = 900) {

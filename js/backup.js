@@ -2,7 +2,7 @@ import { createDaily, createMistake, createProgress } from './models.js';
 
 /**
  * 备份格式（沿用 0.6.0）：biodrill-backup v1。
- * 只备份学习数据：进度 / 错题 / 打卡 / 已完成课节，不含任何密钥或邀请码。
+ * 只备份学习数据：进度 / 错题 / 打卡 / 已完成课节 / 收藏，不含任何密钥或邀请码。
  */
 export const BackupCodec = Object.freeze({
   format: 'biodrill-backup',
@@ -17,6 +17,7 @@ export const BackupCodec = Object.freeze({
       mistakes: [],
       daily: [],
       lessons: [],
+      favorites: [],
     };
 
     for (const [key, value] of Object.entries(state.progress)) {
@@ -59,6 +60,10 @@ export const BackupCodec = Object.freeze({
         lesson: key.slice(idx + 1),
         completedAt,
       });
+    }
+
+    if (state.favorites instanceof Set) {
+      root.favorites = [...state.favorites].sort();
     }
 
     return JSON.stringify(root);
@@ -173,6 +178,18 @@ export const BackupCodec = Object.freeze({
         const key = `${seedId}|${lesson}`;
         const current = state.lessonsDone[key] ?? 0;
         state.lessonsDone[key] = Math.max(current, completedAt);
+        merged += 1;
+      }
+    }
+
+    if (Array.isArray(json.favorites)) {
+      if (!(state.favorites instanceof Set)) {
+        state.favorites = new Set();
+      }
+      for (const rawKey of json.favorites) {
+        const key = String(rawKey ?? '').trim();
+        if (!key) continue;
+        state.favorites.add(key);
         merged += 1;
       }
     }

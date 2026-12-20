@@ -1,6 +1,7 @@
 import { AiRun } from '../ai_run.js';
 import { normalizeBlankAnswer } from '../models.js';
 import {
+  buildBookmarkButton,
   buildCustomHeader,
   buildProgress,
   buildStampMark,
@@ -70,6 +71,18 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
     nav.rerender();
   }
 
+  function dedupQuestions(list) {
+    const seen = new Set();
+    const out = [];
+    for (const q of list) {
+      if (!seen.has(q.key)) {
+        seen.add(q.key);
+        out.push(q);
+      }
+    }
+    return out;
+  }
+
   function finish() {
     if (markDone) {
       state.markLessonDone(book.seedId, title);
@@ -88,6 +101,14 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
         title,
         aiRun,
         elapsedMs: Date.now() - startedAt,
+        onRetryWrong: (wrongQs) => {
+          const unique = dedupQuestions(wrongQs);
+          if (unique.length > 0) {
+            nav.replace('blank', { book, questions: unique, title: '错题重练', markDone: false });
+          }
+        },
+        onRetryAll: () =>
+          nav.replace('blank', { book, questions: [...questions], title, markDone }),
       });
       return;
     }
@@ -96,12 +117,25 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
 
   function pushResult() {
     const elapsedMs = Date.now() - startedAt;
+    const wrongQuestions = dedupQuestions(wrong.map((item) => item.question));
     nav.replace('result', {
       title,
       total: questions.length,
       correct: questions.length - wrong.length,
       wrong,
       elapsedMs,
+      onRetryWrong:
+        wrongQuestions.length > 0
+          ? () =>
+              nav.replace('blank', {
+                book,
+                questions: wrongQuestions,
+                title: '错题重练',
+                markDone: false,
+              })
+          : null,
+      onRetryAll: () =>
+        nav.replace('blank', { book, questions: [...questions], title, markDone }),
     });
   }
 
@@ -243,6 +277,10 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
           title: `${index + 1} / ${questions.length}`,
           subtitle: '知识点填空',
           center: true,
+          trailing: buildBookmarkButton({
+            active: state.isFavorite(q.key),
+            onToggle: () => state.toggleFavorite(q.key),
+          }),
         }),
         el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
         el(

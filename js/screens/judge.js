@@ -1,5 +1,6 @@
 import { Mastery } from '../models.js';
 import {
+  buildBookmarkButton,
   buildCustomHeader,
   buildMasteryPill,
   buildProgress,
@@ -37,14 +38,32 @@ export function createJudgeSession({ state, nav, book, questions }) {
     nav.rerender();
   }
 
+  function dedupQuestions(list) {
+    const seen = new Set();
+    const out = [];
+    for (const q of list) {
+      if (!seen.has(q.key)) {
+        seen.add(q.key);
+        out.push(q);
+      }
+    }
+    return out;
+  }
+
   function finish() {
     const elapsedMs = Date.now() - startedAt;
+    const wrongQuestions = dedupQuestions(wrong.map((item) => item.question));
     nav.replace('result', {
       title: book.name,
       total: questions.length,
       correct: questions.length - wrong.length,
       wrong,
       elapsedMs,
+      onRetryWrong:
+        wrongQuestions.length > 0
+          ? () => nav.replace('judge', { book, questions: wrongQuestions })
+          : null,
+      onRetryAll: () => nav.replace('judge', { book, questions: [...questions] }),
     });
   }
 
@@ -201,6 +220,10 @@ export function createJudgeSession({ state, nav, book, questions }) {
           title: `${index + 1} / ${questions.length}`,
           subtitle: '正误判断',
           center: true,
+          trailing: buildBookmarkButton({
+            active: state.isFavorite(q.key),
+            onToggle: () => state.toggleFavorite(q.key),
+          }),
         }),
         el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
         el(

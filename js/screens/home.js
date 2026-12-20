@@ -1,5 +1,6 @@
+import { PointStatusFilter } from '../point_bank.js';
 import { openExternal } from '../storage.js';
-import { androidApkUrl, releaseListUrl } from '../version.js';
+import { androidApkUrl, apkVersion, releaseListUrl } from '../version.js';
 import {
   buildBioSegmented,
   buildGrowthRings,
@@ -12,8 +13,18 @@ import {
 } from '../ui/components.js';
 
 export function renderHomeScreen({ state, nav, uiState }) {
-  const books = state.booksOf(state.mode === 'blank' ? 'blank' : uiState.kind);
-  const currentBook = books.find((b) => b.seedId === uiState.selectedSeed) ?? books[0] ?? null;
+  const isPointMode = state.mode === 'point';
+  const isBlankMode = state.mode === 'blank';
+  const pointBooks = state.pointBooks ?? [];
+  const activePointBook = isPointMode
+    ? pointBooks.find((b) => b.seedId === (state.pointSeed || uiState.pointSeed)) ?? pointBooks[0] ?? null
+    : null;
+  const activePointStats = activePointBook ? state.pointStats(activePointBook) : null;
+
+  const books = isPointMode ? [] : state.booksOf(isBlankMode ? 'blank' : uiState.kind);
+  const currentBook = isPointMode
+    ? null
+    : books.find((b) => b.seedId === uiState.selectedSeed) ?? books[0] ?? null;
   const stats = currentBook ? state.stats(currentBook) : null;
 
   const animate = !uiState.homeAnimated;
@@ -55,6 +66,23 @@ export function renderHomeScreen({ state, nav, uiState }) {
     );
   }
 
+  function searchBtn() {
+    return el(
+      'button',
+      {
+        type: 'button',
+        className: 'circle-icon-btn lg',
+        title: '搜索',
+        'aria-label': '搜索题目与知识点',
+        onClick: () => {
+          commitPendingCount();
+          nav.push('search');
+        },
+      },
+      icon('search', 20)
+    );
+  }
+
   function settingsBtn() {
     return el(
       'button',
@@ -72,11 +100,12 @@ export function renderHomeScreen({ state, nav, uiState }) {
     );
   }
 
+  const modeValues = ['judge', 'blank', 'point'];
   const modeSeg = () =>
     buildBioSegmented({
-      labels: ['正误判断', '知识点填空'],
-      values: ['judge', 'blank'],
-      selected: state.mode === 'blank' ? 1 : 0,
+      labels: ['正误判断', '知识点填空', '知识点快过'],
+      values: modeValues,
+      selected: Math.max(0, modeValues.indexOf(state.mode)),
       onChanged: (nextMode) => state.setMode(nextMode),
     });
 
@@ -91,6 +120,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
         el('div', { className: 'brand-title' }, '生物练习'),
         el('div', { className: 'brand-sub' }, 'BioDrill · 高中生物')
       ),
+      searchBtn(),
       settingsBtn()
     ),
     0
@@ -107,9 +137,16 @@ export function renderHomeScreen({ state, nav, uiState }) {
       el('div', { className: 'brand-sub' }, 'BioDrill · 高中生物 · 离线题库')
     ),
     el('div', { style: { flex: '1' } }),
-    el('div', { style: { width: '340px' } }, modeSeg()),
+    el('div', { style: { width: '372px' } }, modeSeg()),
+    searchBtn(),
     settingsBtn()
   );
+
+  const modeHint = isPointMode
+    ? `${pointBooks.length} 本清单 · ${pointBooks.reduce((sum, b) => sum + b.total, 0)} 条`
+    : isBlankMode
+      ? `${state.blankBooks.length} 本教材 · ${state.blankBooks.reduce((sum, b) => sum + b.questions.length, 0)} 题`
+      : `${state.judgeBooks.length} 本题库 · 章节可筛`;
 
   const modeBlock = fade(
     el(
@@ -119,13 +156,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
         'div',
         { className: 'mode-header-kicker' },
         el('span', { className: 'kicker-label' }, '练习方式'),
-        el(
-          'span',
-          { className: 'kicker-hint' },
-          state.mode === 'blank'
-            ? `${state.blankBooks.length} 本教材 · ${state.blankBooks.reduce((sum, b) => sum + b.questions.length, 0)} 题`
-            : `${state.judgeBooks.length} 本题库 · 章节可筛`
-        )
+        el('span', { className: 'kicker-hint' }, modeHint)
       ),
       modeSeg()
     ),
@@ -133,7 +164,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
   );
 
   const kindBlock =
-    state.mode !== 'blank'
+    state.mode === 'judge'
       ? fade(
           el(
             'div',
@@ -159,7 +190,13 @@ export function renderHomeScreen({ state, nav, uiState }) {
       : null;
 
   const bankCard = fade(
-    currentBook ? buildBankCard(currentBook, stats, books) : buildEmptyBankCard(),
+    isPointMode
+      ? activePointBook
+        ? buildPointBankCard(activePointBook, activePointStats, pointBooks)
+        : buildEmptyBankCard()
+      : currentBook
+        ? buildBankCard(currentBook, stats, books)
+        : buildEmptyBankCard(),
     3
   );
 
@@ -169,50 +206,56 @@ export function renderHomeScreen({ state, nav, uiState }) {
       {
         type: 'button',
         className: 'bio-btn press-scale',
-        disabled: !currentBook,
+        disabled: isPointMode ? !activePointBook : !currentBook,
         onClick: () => {
           commitPendingCount();
-          if (currentBook) startPractice(currentBook);
+          if (isPointMode && activePointBook) {
+            nav.push('point', { book: activePointBook, initialFilter: PointStatusFilter.ALL });
+          } else if (currentBook) {
+            startPractice(currentBook);
+          }
         },
       },
       icon('play', 20),
-      el('span', null, '开始练习')
+      el('span', null, isPointMode ? '开始快过' : '开始练习')
     ),
     4
   );
 
-  const countCard = state.mode !== 'blank' ? fade(buildCountCard(), 5) : null;
+  const countCard = state.mode === 'judge' ? fade(buildCountCard(), 5) : null;
 
   const shortcutsCard = fade(
-    el(
-      'div',
-      { className: 'bio-card', style: { padding: '10px 8px' } },
-      entryTile({
-        iconName: 'history',
-        title: '练习记录',
-        subtitle: '每题练过几次、错过几次',
-        onClick: currentBook
-          ? () => {
-              commitPendingCount();
-              nav.push('records', { book: currentBook });
-            }
-          : null,
-      }),
-      buildHairline(true),
-      entryTile({
-        iconName: 'bookmark',
-        title: '错题本',
-        subtitle: '连对 2 次自动移出',
-        trailing: currentBook ? `${state.mistakesOf(currentBook).length} 道` : null,
-        amberTrailing: true,
-        onClick: currentBook
-          ? () => {
-              commitPendingCount();
-              nav.push('mistakes', { book: currentBook });
-            }
-          : null,
-      })
-    ),
+    isPointMode
+      ? buildPointShortcutsCard(activePointBook)
+      : el(
+          'div',
+          { className: 'bio-card', style: { padding: '10px 8px' } },
+          entryTile({
+            iconName: 'history',
+            title: '练习记录',
+            subtitle: '每题练过几次、错过几次',
+            onClick: currentBook
+              ? () => {
+                  commitPendingCount();
+                  nav.push('records', { book: currentBook });
+                }
+              : null,
+          }),
+          buildHairline(true),
+          entryTile({
+            iconName: 'bookmark',
+            title: '错题本',
+            subtitle: '连对 2 次自动移出',
+            trailing: currentBook ? `${state.mistakesOf(currentBook).length} 道` : null,
+            amberTrailing: true,
+            onClick: currentBook
+              ? () => {
+                  commitPendingCount();
+                  nav.push('mistakes', { book: currentBook });
+                }
+              : null,
+          })
+        ),
     6
   );
 
@@ -251,11 +294,11 @@ export function renderHomeScreen({ state, nav, uiState }) {
         el(
           'div',
           null,
-          el('div', { style: { fontWeight: '600', fontSize: '14.5px' } }, '安卓版'),
+          el('div', { style: { fontWeight: '600', fontSize: '14.5px' } }, `安卓版 v${apkVersion}`),
           el(
             'div',
             { style: { fontSize: '10.5px', color: 'var(--on-surface-variant)', marginTop: '2px' } },
-            '离线可练，清缓存不丢进度'
+            '原生安装包（universal），离线可练'
           )
         )
       ),
@@ -268,7 +311,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
           onClick: () => openExternal(androidApkUrl),
         },
         icon('download', 18),
-        el('span', null, '下载安卓版 APK')
+        el('span', null, `下载安卓版 APK（v${apkVersion}）`)
       ),
       el(
         'div',
@@ -486,6 +529,138 @@ export function renderHomeScreen({ state, nav, uiState }) {
       el('span', null, label),
       el('span', { className: 'mastery-legend-val' }, String(value))
     );
+  }
+
+  function buildPointBankCard(book, s, bookList) {
+    const pendingReview = Math.max(0, s.seen - s.practicing - s.mastered);
+    return el(
+      'div',
+      { className: 'bio-card grad hero-bank-card' },
+      el(
+        'div',
+        { className: 'hero-top-row' },
+        el('span', { className: 'label-chip' }, '知识点快过'),
+        bookList.length > 1
+          ? el(
+              'button',
+              {
+                type: 'button',
+                className: 'switch-book-btn',
+                onClick: () => pickPointBank(bookList, book),
+              },
+              icon('swap', 17),
+              el('span', null, '切换')
+            )
+          : null
+      ),
+      el('div', { className: 'hero-title' }, book.name),
+      el(
+        'div',
+        { className: 'hero-sub' },
+        `${book.total} 条知识点 · ${book.sectionCount} 个课节 · ${book.unitCount} 章`
+      ),
+      el(
+        'div',
+        { className: 'hero-stat-row' },
+        el(
+          'div',
+          null,
+          el('span', { className: 'hero-big-num' }, String(s.seen)),
+          el('span', { className: 'hero-big-den' }, `/ ${s.total} 条`)
+        ),
+        el(
+          'div',
+          { className: 'hero-remain' },
+          s.fresh > 0 ? `还有 ${s.fresh} 条未看` : '全部已看'
+        )
+      ),
+      el('div', { style: { marginTop: '12px' } }, buildProgress(s.percentSeen)),
+      el(
+        'div',
+        { className: 'mastery-head-row' },
+        el('span', { className: 'kicker-label' }, '掌握度'),
+        el('span', { className: 'mastery-cover-text' }, `${s.percentSeen}% 已看`)
+      ),
+      buildMasteryBar({
+        unmastered: s.fresh,
+        practicing: s.practicing,
+        mastered: s.mastered,
+      }),
+      el(
+        'div',
+        { className: 'mastery-legend' },
+        legendItem('未看', s.fresh, 'var(--mastery-unknown)'),
+        legendItem('看一次', s.practicing, 'var(--mastery-practicing)'),
+        legendItem('已掌握', s.mastered, 'var(--mastery-mastered)')
+      ),
+      el('div', { style: { marginTop: '16px' } }, buildHairline()),
+      el(
+        'div',
+        { className: 'today-line' },
+        el('span', { style: { color: 'var(--primary)', display: 'flex' } }, icon('bolt', 15)),
+        el('span', null, `待复习 ${pendingReview} 条（看过但还没掌握）`)
+      )
+    );
+  }
+
+  function buildPointShortcutsCard(book) {
+    const reviewCount = book ? state.filterPoints(book, new Set(), PointStatusFilter.REVIEW).length : 0;
+    const masteredCount = book ? state.filterPoints(book, new Set(), PointStatusFilter.MASTERED).length : 0;
+    return el(
+      'div',
+      { className: 'bio-card', style: { padding: '10px 8px' } },
+      entryTile({
+        iconName: 'replay',
+        title: '快过待复习',
+        subtitle: '还没记住或看过未掌握的知识点',
+        trailing: book ? `${reviewCount} 条` : null,
+        amberTrailing: true,
+        onClick: book
+          ? () => nav.push('point', { book, initialFilter: PointStatusFilter.REVIEW })
+          : null,
+      }),
+      buildHairline(true),
+      entryTile({
+        iconName: 'taskAlt',
+        title: '快过已掌握',
+        subtitle: '回顾已经记住的知识点卡片',
+        trailing: book ? `${masteredCount} 条` : null,
+        onClick: book
+          ? () => nav.push('point', { book, initialFilter: PointStatusFilter.MASTERED })
+          : null,
+      })
+    );
+  }
+
+  async function pickPointBank(bookList, active) {
+    const picked = await openSheet({
+      title: '切换知识点清单',
+      content: (close) =>
+        bookList.map((b) =>
+          el(
+            'button',
+            {
+              type: 'button',
+              className: 'entry-tile',
+              style: { padding: '12px 14px' },
+              onClick: () => close(b.seedId),
+            },
+            el(
+              'div',
+              { className: 'tile-main' },
+              el('div', { className: 'tile-title' }, b.name),
+              el('div', { className: 'tile-sub' }, `${b.total} 条知识点 · ${b.unitCount} 章`)
+            ),
+            b.seedId === active.seedId
+              ? el('span', { style: { color: 'var(--primary)' } }, icon('check', 18))
+              : null
+          )
+        ),
+    });
+    if (picked) {
+      uiState.pointSeed = picked;
+      state.setPointSeed(picked);
+    }
   }
 
   function buildEmptyBankCard() {

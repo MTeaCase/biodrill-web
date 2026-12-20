@@ -1,4 +1,5 @@
 import {
+  buildBookmarkButton,
   buildCustomHeader,
   buildMasteryPill,
   el,
@@ -19,26 +20,46 @@ export function createMistakesSession({ state, nav, book }) {
   }
 
   function showMobileDetail(q, isBlank) {
+    const favWrap = el('div');
+    const syncFav = () => {
+      favWrap.innerHTML = '';
+      favWrap.appendChild(
+        buildBookmarkButton({
+          active: state.isFavorite(q.key),
+          size: 36,
+          onToggle: () => {
+            state.toggleFavorite(q.key);
+            syncFav();
+          },
+        })
+      );
+    };
+    syncFav();
+
     openSheet({
       content: (close) => [
         el(
           'div',
           { style: { padding: '4px 14px 16px' } },
-          q.unitLabel
-            ? el(
-                'div',
-                {
-                  style: {
-                    fontSize: '10.5px',
-                    letterSpacing: '1px',
-                    fontWeight: '600',
-                    color: 'var(--on-surface-variant)',
-                    marginBottom: '8px',
+          el(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' } },
+            q.unitLabel
+              ? el(
+                  'div',
+                  {
+                    style: {
+                      fontSize: '10.5px',
+                      letterSpacing: '1px',
+                      fontWeight: '600',
+                      color: 'var(--on-surface-variant)',
+                    },
                   },
-                },
-                q.unitLabel
-              )
-            : null,
+                  q.unitLabel
+                )
+              : el('span'),
+            favWrap
+          ),
           el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
           q.isBlank && q.blanks.length > 0
             ? el(
@@ -154,9 +175,10 @@ export function createMistakesSession({ state, nav, book }) {
                 const p = state.progressOf(q);
                 const isSel = selected && selected.key === q.key;
                 return el(
-                  'button',
+                  'div',
                   {
-                    type: 'button',
+                    role: 'button',
+                    tabIndex: 0,
                     className: `record-card mistake-row ${isSel ? 'selected' : ''}`,
                     onClick: () => {
                       if (window.innerWidth >= 1000) {
@@ -164,6 +186,17 @@ export function createMistakesSession({ state, nav, book }) {
                         nav.rerender();
                       } else {
                         showMobileDetail(q, isBlank);
+                      }
+                    },
+                    onKeydown: (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (window.innerWidth >= 1000) {
+                          selected = q;
+                          nav.rerender();
+                        } else {
+                          showMobileDetail(q, isBlank);
+                        }
                       }
                     },
                   },
@@ -177,6 +210,11 @@ export function createMistakesSession({ state, nav, book }) {
                     el(
                       'div',
                       { className: 'record-right-group' },
+                      buildBookmarkButton({
+                        active: state.isFavorite(q.key),
+                        size: 30,
+                        onToggle: () => state.toggleFavorite(q.key),
+                      }),
                       buildMasteryPill(p.mastery, true),
                       el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
                     )
@@ -219,21 +257,29 @@ export function createMistakesSession({ state, nav, book }) {
           ? el(
               'div',
               { className: 'bio-card', style: { padding: '16px 18px 18px' } },
-              selected.unitLabel
-                ? el(
-                    'div',
-                    {
-                      style: {
-                        fontSize: '10.5px',
-                        letterSpacing: '1px',
-                        fontWeight: '600',
-                        color: 'var(--on-surface-variant)',
-                        marginBottom: '8px',
+              el(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' } },
+                selected.unitLabel
+                  ? el(
+                      'div',
+                      {
+                        style: {
+                          fontSize: '10.5px',
+                          letterSpacing: '1px',
+                          fontWeight: '600',
+                          color: 'var(--on-surface-variant)',
+                        },
                       },
-                    },
-                    selected.unitLabel
-                  )
-                : null,
+                      selected.unitLabel
+                    )
+                  : el('span'),
+                buildBookmarkButton({
+                  active: state.isFavorite(selected.key),
+                  size: 36,
+                  onToggle: () => state.toggleFavorite(selected.key),
+                })
+              ),
               el('div', { style: { fontSize: '14.5px', lineHeight: '1.7' } }, selected.displayStem),
               selected.isBlank && selected.blanks.length > 0
                 ? el(

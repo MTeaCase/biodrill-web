@@ -1,6 +1,7 @@
 import { Mastery } from '../models.js';
 import {
   buildBioSegmented,
+  buildBookmarkButton,
   buildCustomHeader,
   buildHairline,
   buildMasteryPill,
@@ -12,6 +13,7 @@ import {
 
 export function createRecordsSession({ state, nav, book }) {
   let filter = null;
+  let favOnly = false;
   let selected = null;
 
   function masteryColor(level) {
@@ -27,24 +29,44 @@ export function createRecordsSession({ state, nav, book }) {
 
   function buildDetailBody(q) {
     const p = state.progressOf(q);
+    const favWrap = el('div');
+    const syncFav = () => {
+      favWrap.innerHTML = '';
+      favWrap.appendChild(
+        buildBookmarkButton({
+          active: state.isFavorite(q.key),
+          size: 36,
+          onToggle: () => {
+            state.toggleFavorite(q.key);
+            syncFav();
+          },
+        })
+      );
+    };
+    syncFav();
+
     return el(
       'div',
       null,
-      q.unitLabel
-        ? el(
-            'div',
-            {
-              style: {
-                fontSize: '10.5px',
-                letterSpacing: '1px',
-                fontWeight: '600',
-                color: 'var(--on-surface-variant)',
-                marginBottom: '8px',
+      el(
+        'div',
+        { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' } },
+        q.unitLabel
+          ? el(
+              'div',
+              {
+                style: {
+                  fontSize: '10.5px',
+                  letterSpacing: '1px',
+                  fontWeight: '600',
+                  color: 'var(--on-surface-variant)',
+                },
               },
-            },
-            q.unitLabel
-          )
-        : null,
+              q.unitLabel
+            )
+          : el('span'),
+        favWrap
+      ),
       el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
       q.isBlank && q.blanks.length > 0
         ? el(
@@ -91,10 +113,12 @@ export function createRecordsSession({ state, nav, book }) {
   return {
     render() {
       const questions = state.questionsWithProgress(book);
-      const visible =
-        filter === null
-          ? questions
-          : questions.filter((q) => state.progressOf(q).mastery === filter);
+      const favCount = questions.filter((q) => state.isFavorite(q.key)).length;
+      const visible = questions.filter((q) => {
+        if (favOnly && !state.isFavorite(q.key)) return false;
+        if (filter !== null && state.progressOf(q).mastery !== filter) return false;
+        return true;
+      });
 
       const counts = {
         unknown: questions.filter((q) => state.progressOf(q).mastery === Mastery.unknown).length,
@@ -136,6 +160,21 @@ export function createRecordsSession({ state, nav, book }) {
         },
       });
 
+      const favChip = el(
+        'button',
+        {
+          type: 'button',
+          className: `kp-filter-chip ${favOnly ? 'active' : ''}`,
+          style: { alignSelf: 'flex-start' },
+          onClick: () => {
+            favOnly = !favOnly;
+            nav.rerender();
+          },
+        },
+        icon(favOnly ? 'bookmarkFilled' : 'bookmark', 15),
+        el('span', null, `只看收藏 ${favCount}`)
+      );
+
       const listEl =
         visible.length === 0
           ? el(
@@ -156,9 +195,10 @@ export function createRecordsSession({ state, nav, book }) {
                 const p = state.progressOf(q);
                 const isSel = selected && selected.key === q.key;
                 return el(
-                  'button',
+                  'div',
                   {
-                    type: 'button',
+                    role: 'button',
+                    tabIndex: 0,
                     className: `record-card ${isSel ? 'selected' : ''}`,
                     onClick: () => {
                       if (window.innerWidth >= 1000) {
@@ -166,6 +206,17 @@ export function createRecordsSession({ state, nav, book }) {
                         nav.rerender();
                       } else {
                         showDetailSheet(q);
+                      }
+                    },
+                    onKeydown: (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        if (window.innerWidth >= 1000) {
+                          selected = q;
+                          nav.rerender();
+                        } else {
+                          showDetailSheet(q);
+                        }
                       }
                     },
                   },
@@ -183,6 +234,11 @@ export function createRecordsSession({ state, nav, book }) {
                     el(
                       'div',
                       { className: 'record-right-group' },
+                      buildBookmarkButton({
+                        active: state.isFavorite(q.key),
+                        size: 30,
+                        onToggle: () => state.toggleFavorite(q.key),
+                      }),
                       buildMasteryPill(p.mastery, true),
                       el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
                     )
@@ -224,7 +280,7 @@ export function createRecordsSession({ state, nav, book }) {
           el(
             'div',
             { className: 'two-pane' },
-            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, listEl),
+            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, favChip, listEl),
             el('div', { className: 'col-stack' }, detailPane)
           )
         )
