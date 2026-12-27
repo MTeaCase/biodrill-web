@@ -331,6 +331,11 @@ export function renderHomeScreen({ state, nav, uiState }) {
     7
   );
 
+  const swapKey = `${state.mode}|${uiState.kind}`;
+  const modeChanged = uiState.lastSwapKey && uiState.lastSwapKey !== swapKey;
+  uiState.lastSwapKey = swapKey;
+  const swapClass = modeChanged ? 'home-pane-swap' : '';
+
   return el(
     'div',
     { className: 'page-shell wide-max' },
@@ -339,7 +344,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
     desktopHeader,
     el(
       'div',
-      { className: 'two-pane' },
+      { className: `two-pane ${swapClass}` },
       el('div', { className: 'col-stack' }, modeBlock, kindBlock, bankCard, startBtn, countCard),
       el('div', { className: 'col-stack' }, shortcutsCard, deskHint, androidCard)
     )

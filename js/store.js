@@ -95,6 +95,7 @@ export class AppState {
     this.mode = 'judge';
     this.count = 10;
     this.pointSeed = '';
+    this.soundEnabled = false;
     this.inviteCode = '';
     this.unlocked = false;
     this.aiGrading = false;
@@ -523,6 +524,14 @@ export class AppState {
     this.notify();
   }
 
+  setSoundEnabled(value) {
+    const next = Boolean(value);
+    if (this.soundEnabled === next) return;
+    this.soundEnabled = next;
+    this._scheduleSave();
+    this.notify();
+  }
+
   setMode(value) {
     this.mode = value;
     this._scheduleSave();
@@ -626,6 +635,7 @@ export class AppState {
         if (typeof prefs.mode === 'string') this.mode = prefs.mode;
         if (typeof prefs.count === 'number') this.count = Math.trunc(prefs.count);
         if (typeof prefs.pointSeed === 'string') this.pointSeed = prefs.pointSeed;
+        if (typeof prefs.sound === 'boolean') this.soundEnabled = prefs.sound;
         if (typeof prefs.invite === 'string') this.inviteCode = prefs.invite;
         if (typeof prefs.unlocked === 'boolean') this.unlocked = prefs.unlocked;
         if (typeof prefs.ai === 'boolean') this.aiGrading = prefs.ai;
@@ -664,6 +674,7 @@ export class AppState {
         mode: this.mode,
         count: this.count,
         pointSeed: this.pointSeed,
+        sound: this.soundEnabled,
         invite: this.inviteCode,
         unlocked: this.unlocked,
         ai: this.aiGrading,

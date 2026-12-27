@@ -1,4 +1,5 @@
 import { Mastery } from '../models.js';
+import { haptic, playSound } from '../ui/feedback.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -14,14 +15,22 @@ export function createJudgeSession({ state, nav, book, questions }) {
   let index = 0;
   let correct = null;
   let after = null;
+  let prevPct = 0;
+  let enterQuestion = true;
+  let animateFeedback = false;
   const wrong = [];
 
   function answer(picked) {
     if (correct !== null) return;
     const q = questions[index];
     const isCorrect = picked !== null && picked === q.answer;
+    prevPct = (index / questions.length) * 100;
     correct = isCorrect;
     after = Mastery.next(state.progressOf(q).mastery, isCorrect);
+    enterQuestion = false;
+    animateFeedback = true;
+    haptic(isCorrect ? 'ok' : 'bad');
+    playSound(isCorrect ? 'ok' : 'bad', state.soundEnabled);
     if (!isCorrect) {
       wrong.push({
         question: q,
@@ -32,9 +41,12 @@ export function createJudgeSession({ state, nav, book, questions }) {
   }
 
   function next() {
+    prevPct = ((index + 1) / questions.length) * 100;
     index += 1;
     correct = null;
     after = null;
+    enterQuestion = true;
+    animateFeedback = false;
     nav.rerender();
   }
 
@@ -153,18 +165,30 @@ export function createJudgeSession({ state, nav, book, questions }) {
                   },
                   '不会，看答案'
                 )
+              ),
+              el(
+                'div',
+                { className: 'kbd-hint-row' },
+                el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, '1'), '正确'),
+                el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, '2'), '错误'),
+                el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, '3'), '不会'),
+                el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, 'Enter'), '下一题')
               )
             )
       );
 
+      const feedbackAnim = animateFeedback ? (correct ? 'enter-ok' : 'enter-err') : '';
+      const feedbackPop = animateFeedback;
+      animateFeedback = false;
+
       const feedbackBox = answered
         ? el(
             'div',
-            { className: `feedback-box ${correct ? 'ok' : 'err'}` },
+            { className: `feedback-box ${correct ? 'ok' : 'err'} ${feedbackAnim}` },
             el(
               'div',
               { className: 'feedback-head' },
-              buildStampMark(correct, { size: 38 }),
+              buildStampMark(correct, { size: 38, pop: feedbackPop }),
               el(
                 'span',
                 null,
@@ -197,9 +221,11 @@ export function createJudgeSession({ state, nav, book, questions }) {
             )
           );
 
+      const qAnimClass = enterQuestion ? 'enter-q' : '';
+      enterQuestion = false;
       const stemCard = el(
         'div',
-        { className: 'bio-card grad stem-card' },
+        { className: `bio-card grad stem-card ${qAnimClass}` },
         q.unitLabel
           ? el(
               'div',
@@ -210,6 +236,9 @@ export function createJudgeSession({ state, nav, book, questions }) {
           : null,
         el('div', { className: 'stem-text' }, q.stem)
       );
+
+      const currentPrevPct = prevPct;
+      prevPct = pct;
 
       return el(
         'div',
@@ -222,10 +251,15 @@ export function createJudgeSession({ state, nav, book, questions }) {
           center: true,
           trailing: buildBookmarkButton({
             active: state.isFavorite(q.key),
+            popKey: q.key,
             onToggle: () => state.toggleFavorite(q.key),
           }),
         }),
-        el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
+        el(
+          'div',
+          { className: 'practice-progress-wrap' },
+          buildProgress(pct, { heightClass: 'h5', prevPercent: currentPrevPct })
+        ),
         el(
           'div',
           { className: 'practice-body' },

@@ -1,4 +1,13 @@
 import { Mastery } from '../models.js';
+import { haptic, playSound } from './feedback.js';
+
+let _soundEnabledRef = false;
+export function setComponentSoundEnabled(enabled) {
+  _soundEnabledRef = Boolean(enabled);
+}
+
+let _lastPopKey = '';
+let _lastPopAt = 0;
 
 /**
  * 轻量 DOM 构建工具与 Design System v2 通用组件（滑块分段控件、进度条、圆章、标本签、弹窗、抽屉）。
@@ -74,6 +83,10 @@ const ICONS = {
     '<path d="M9 7L4 12l5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 12h10a6 6 0 1 1 0 12h-1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" transform="translate(0 -3)"/>',
   cancel:
     '<circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.16"/><path d="M15 9l-6 6M9 9l6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  volumeOn:
+    '<path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  volumeOff:
+    '<path d="M11 5L6 9H3v6h3l5 4V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 9l-6 6M16 9l6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
   filter:
     '<path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   lightbulb:
@@ -238,20 +251,29 @@ export function buildCustomHeader({
   );
 }
 
-export function buildProgress(percent, { heightClass = '' } = {}) {
+export function buildProgress(percent, { heightClass = '', prevPercent = null } = {}) {
   const safe = Math.max(0, Math.min(100, Number(percent) || 0));
-  return el(
-    'div',
-    { className: `bio-progress ${heightClass}` },
-    el('div', { className: 'bio-progress-fill', style: { width: `${safe}%` } })
-  );
+  const fill = el('div', { className: 'bio-progress-fill' });
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (prevPercent !== null && !reduce) {
+    const start = Math.max(0, Math.min(100, Number(prevPercent) || 0));
+    fill.style.width = `${start}%`;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        fill.style.width = `${safe}%`;
+      });
+    });
+  } else {
+    fill.style.width = `${safe}%`;
+  }
+  return el('div', { className: `bio-progress ${heightClass}` }, fill);
 }
 
-export function buildStampMark(ok, { size = 38, glyph = null } = {}) {
+export function buildStampMark(ok, { size = 38, glyph = null, pop = false } = {}) {
   return el(
     'div',
     {
-      className: `stamp-mark ${ok ? 'ok' : 'bad'}`,
+      className: `stamp-mark ${ok ? 'ok' : 'bad'} ${pop ? 'is-pop' : ''}`,
       style: { width: `${size}px`, height: `${size}px` },
     },
     icon(glyph ?? (ok ? 'check' : 'close'), Math.round(size * 0.5))
@@ -317,19 +339,42 @@ export function buildSectionHeader(title, iconName) {
   );
 }
 
-export function showToast(message, durationMs = 2600) {
+export function showToast(message, durationMs = 2400) {
   const root = document.getElementById('toast-root');
   if (!root) return;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const item = el('div', { className: 'toast' }, message);
   root.appendChild(item);
   setTimeout(() => {
-    if (item.parentNode) item.parentNode.removeChild(item);
+    if (!item.parentNode) return;
+    if (reduce) {
+      item.parentNode.removeChild(item);
+      return;
+    }
+    item.classList.add('is-leaving');
+    setTimeout(() => {
+      if (item.parentNode) item.parentNode.removeChild(item);
+    }, 200);
   }, durationMs);
 }
 
 export function clearModal() {
   const root = document.getElementById('modal-root');
   if (root) root.innerHTML = '';
+}
+
+function animateCloseModal(backdrop, onDone) {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !backdrop.parentNode) {
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+    onDone();
+    return;
+  }
+  backdrop.classList.add('is-closing');
+  setTimeout(() => {
+    if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+    onDone();
+  }, 170);
 }
 
 export function openDialog({ title, body, actions = [], dismissible = true }) {
@@ -339,10 +384,12 @@ export function openDialog({ title, body, actions = [], dismissible = true }) {
       resolve(null);
       return;
     }
+    let closed = false;
     const close = (val = null) => {
-      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      if (closed) return;
+      closed = true;
       document.removeEventListener('keydown', onKey);
-      resolve(val);
+      animateCloseModal(backdrop, () => resolve(val));
     };
     const onKey = (e) => {
       if (dismissible && e.key === 'Escape') close(null);
@@ -396,10 +443,12 @@ export function openSheet({ title, subtitle, content, footer }) {
       resolve(null);
       return;
     }
+    let closed = false;
     const close = (val = null) => {
-      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      if (closed) return;
+      closed = true;
       document.removeEventListener('keydown', onKey);
-      resolve(val);
+      animateCloseModal(backdrop, () => resolve(val));
     };
     const onKey = (e) => {
       if (e.key === 'Escape') close(null);
@@ -481,18 +530,28 @@ export function formatDuration(ms) {
   return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 }
 
-export function buildBookmarkButton({ active, onToggle, size = 40, ariaLabel = '收藏' }) {
+export function buildBookmarkButton({ active, onToggle, size = 40, ariaLabel = '收藏', popKey = '' }) {
+  const shouldPop = Boolean(popKey) && _lastPopKey === popKey && Date.now() - _lastPopAt < 450;
   return el(
     'button',
     {
       type: 'button',
-      className: `circle-icon-btn bookmark-btn ${active ? 'is-fav' : ''}`,
+      className: `circle-icon-btn bookmark-btn press-scale ${active ? 'is-fav' : ''} ${shouldPop ? 'is-popping' : ''}`,
       style: { width: `${size}px`, height: `${size}px` },
       title: active ? '取消收藏' : '收藏',
       'aria-label': active ? `取消${ariaLabel}` : ariaLabel,
       'aria-pressed': active ? 'true' : 'false',
       onClick: (e) => {
         e.stopPropagation();
+        if (popKey) {
+          _lastPopKey = popKey;
+          _lastPopAt = Date.now();
+        }
+        e.currentTarget.classList.remove('is-popping');
+        void e.currentTarget.offsetWidth;
+        e.currentTarget.classList.add('is-popping');
+        haptic('light');
+        playSound('tap', _soundEnabledRef);
         onToggle?.();
       },
     },

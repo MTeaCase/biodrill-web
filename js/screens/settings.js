@@ -1,5 +1,6 @@
 import { BackupCodec } from '../backup.js';
 import { WebStorage } from '../storage.js';
+import { playSound } from '../ui/feedback.js';
 import {
   buildBioSegmented,
   buildCustomHeader,
@@ -202,6 +203,36 @@ export function createSettingsSession({ state, nav }) {
           'div',
           { style: { marginTop: '10px', fontSize: '11px', color: 'var(--on-surface-variant)' } },
           '题目页保持低干扰，深色会在夜里自动降低亮度。'
+        ),
+        el('div', { style: { marginTop: '12px' } }, buildHairline()),
+        el(
+          'button',
+          {
+            type: 'button',
+            className: 'settings-row',
+            style: { padding: '10px 2px 2px', width: '100%' },
+            onClick: () => {
+              const next = !state.soundEnabled;
+              state.setSoundEnabled(next);
+              if (next) playSound('ok', true);
+            },
+          },
+          el(
+            'div',
+            { className: 'soft-icon', style: { background: 'rgba(11, 122, 87, 0.10)', color: 'var(--primary)' } },
+            icon(state.soundEnabled ? 'volumeOn' : 'volumeOff', 19)
+          ),
+          el(
+            'div',
+            { className: 'tile-main' },
+            el('div', { className: 'tile-title' }, '提示音效'),
+            el('div', { className: 'tile-sub' }, '轻柔按键与判题反馈音（默认关闭）')
+          ),
+          el('div', {
+            className: `toggle-switch ${state.soundEnabled ? 'on' : ''}`,
+            role: 'switch',
+            'aria-checked': state.soundEnabled ? 'true' : 'false',
+          })
         )
       );
 

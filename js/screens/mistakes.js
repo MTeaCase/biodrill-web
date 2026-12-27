@@ -1,3 +1,4 @@
+import { buildHighlightedNodes } from '../ui/feedback.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -9,6 +10,8 @@ import {
 
 export function createMistakesSession({ state, nav, book }) {
   let selected = null;
+  let searchQuery = '';
+  let scopeFilter = '';
 
   function practice(list, isBlank) {
     if (list.length === 0) return;
@@ -110,9 +113,33 @@ export function createMistakesSession({ state, nav, book }) {
     render() {
       const questions = state.mistakesOf(book);
       const isBlank = book.questions.length > 0 && book.questions[0].isBlank;
+      const scopeOptions = [];
+      const seenScopes = new Set();
+      for (const q of questions) {
+        const sk = q.shortUnit || q.unit;
+        if (sk && !seenScopes.has(sk)) {
+          seenScopes.add(sk);
+          scopeOptions.push(sk);
+        }
+      }
+      if (scopeFilter && !scopeOptions.includes(scopeFilter)) scopeFilter = '';
       if (selected && !questions.some((q) => q.key === selected.key)) {
         selected = null;
       }
+
+      const matchVisible = (q) => {
+        if (scopeFilter && (q.shortUnit || q.unit) !== scopeFilter) return false;
+        const kw = searchQuery.trim().toLowerCase();
+        if (kw) {
+          return (
+            q.displayStem.toLowerCase().includes(kw) ||
+            q.stem.toLowerCase().includes(kw) ||
+            q.analysis.toLowerCase().includes(kw) ||
+            q.unitLabel.toLowerCase().includes(kw)
+          );
+        }
+        return true;
+      };
 
       const heroCard = el(
         'div',
@@ -158,70 +185,126 @@ export function createMistakesSession({ state, nav, book }) {
         )
       );
 
-      const listEl =
-        questions.length === 0
-          ? el(
+      const listContainer = el('div');
+      const renderMistakeList = () => {
+        const visible = questions.filter(matchVisible);
+        listContainer.innerHTML = '';
+        if (visible.length === 0) {
+          listContainer.appendChild(
+            el(
               'div',
               { className: 'empty-box' },
               el('div', { className: 'empty-icon-box' }, icon('taskAlt', 27)),
-              el('div', { className: 'empty-title' }, '这本没有错题'),
-              el('div', { className: 'empty-sub' }, '答错的题会自动进来；连对两次就毕业。')
+              el('div', { className: 'empty-title' }, questions.length === 0 ? '这本没有错题' : '没有匹配的错题'),
+              el(
+                'div',
+                { className: 'empty-sub' },
+                questions.length === 0
+                  ? '答错的题会自动进来；连对两次就毕业。'
+                  : '试试清空搜索词或切换章节筛选。'
+              )
             )
-          : el(
+          );
+          return;
+        }
+        for (const q of visible) {
+          const m = state.mistakeOf(q);
+          const p = state.progressOf(q);
+          const isSel = selected && selected.key === q.key;
+          listContainer.appendChild(
+            el(
               'div',
-              null,
-              questions.map((q) => {
-                const m = state.mistakeOf(q);
-                const p = state.progressOf(q);
-                const isSel = selected && selected.key === q.key;
-                return el(
+              {
+                role: 'button',
+                tabIndex: 0,
+                className: `record-card mistake-row ${isSel ? 'selected' : ''}`,
+                onClick: () => {
+                  if (window.innerWidth >= 1000) {
+                    selected = q;
+                    nav.rerender();
+                  } else {
+                    showMobileDetail(q, isBlank);
+                  }
+                },
+                onKeydown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (window.innerWidth >= 1000) {
+                      selected = q;
+                      nav.rerender();
+                    } else {
+                      showMobileDetail(q, isBlank);
+                    }
+                  }
+                },
+              },
+              el('div', { className: 'record-stem' }, buildHighlightedNodes(q.displayStem, searchQuery)),
+              el(
+                'div',
+                { className: 'record-meta-row' },
+                el('span', { className: 'record-unit' }, q.shortUnit || book.name),
+                el('span', { className: 'wrong-count-pill' }, `错 ${m.wrong} 次`),
+                el('span', { style: { flexShrink: '0' } }, `连对 ${m.streak}`),
+                el(
                   'div',
-                  {
-                    role: 'button',
-                    tabIndex: 0,
-                    className: `record-card mistake-row ${isSel ? 'selected' : ''}`,
-                    onClick: () => {
-                      if (window.innerWidth >= 1000) {
-                        selected = q;
-                        nav.rerender();
-                      } else {
-                        showMobileDetail(q, isBlank);
-                      }
-                    },
-                    onKeydown: (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (window.innerWidth >= 1000) {
-                          selected = q;
-                          nav.rerender();
-                        } else {
-                          showMobileDetail(q, isBlank);
-                        }
-                      }
-                    },
+                  { className: 'record-right-group' },
+                  buildBookmarkButton({
+                    active: state.isFavorite(q.key),
+                    size: 30,
+                    popKey: q.key,
+                    onToggle: () => state.toggleFavorite(q.key),
+                  }),
+                  buildMasteryPill(p.mastery, true),
+                  el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
+                )
+              )
+            )
+          );
+        }
+      };
+      renderMistakeList();
+
+      const inlineFilterBar =
+        questions.length > 0
+          ? el(
+              'div',
+              { className: 'inline-filter-bar' },
+              el(
+                'div',
+                { className: 'inline-search-box' },
+                icon('search', 15),
+                el('input', {
+                  type: 'search',
+                  className: 'inline-search-input',
+                  placeholder: '搜索错题题干或解析…',
+                  value: searchQuery,
+                  onInput: (e) => {
+                    searchQuery = e.target.value;
+                    renderMistakeList();
                   },
-                  el('div', { className: 'record-stem' }, q.displayStem),
-                  el(
-                    'div',
-                    { className: 'record-meta-row' },
-                    el('span', { className: 'record-unit' }, q.shortUnit || book.name),
-                    el('span', { className: 'wrong-count-pill' }, `错 ${m.wrong} 次`),
-                    el('span', { style: { flexShrink: '0' } }, `连对 ${m.streak}`),
-                    el(
-                      'div',
-                      { className: 'record-right-group' },
-                      buildBookmarkButton({
-                        active: state.isFavorite(q.key),
-                        size: 30,
-                        onToggle: () => state.toggleFavorite(q.key),
-                      }),
-                      buildMasteryPill(p.mastery, true),
-                      el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
+                })
+              ),
+              scopeOptions.length > 1
+                ? el(
+                    'select',
+                    {
+                      className: 'inline-select',
+                      'aria-label': '按章节筛选错题',
+                      onChange: (e) => {
+                        scopeFilter = e.target.value;
+                        renderMistakeList();
+                      },
+                    },
+                    el('option', { value: '', selected: scopeFilter === '' }, '全部章节'),
+                    scopeOptions.map((opt) =>
+                      el('option', { value: opt, selected: scopeFilter === opt }, opt)
                     )
                   )
-                );
-              })
-            );
+                : null
+            )
+          : null;
+
+      const listEl = listContainer;
 
       const sidePane = el(
         'div',
@@ -340,7 +423,7 @@ export function createMistakesSession({ state, nav, book }) {
           el(
             'div',
             { className: 'two-pane' },
-            el('div', { className: 'col-stack', style: { gap: '14px' } }, heroCard, listEl),
+            el('div', { className: 'col-stack', style: { gap: '14px' } }, heroCard, inlineFilterBar, listEl),
             sidePane
           )
         )

@@ -2608,3 +2608,667 @@ html[data-theme="dark"] .kp-filter-chip.active {
 .record-card {
   cursor: pointer;
 }
+
+/* ================================================================
+   Motion & UX Polish (Herbarium — restrained & fluid)
+   ================================================================ */
+
+/* Smooth theme cross-fade (applied briefly during toggle only) */
+html.theme-switching,
+html.theme-switching body,
+html.theme-switching .bio-card,
+html.theme-switching .bio-header,
+html.theme-switching .circle-icon-btn,
+html.theme-switching .bio-seg,
+html.theme-switching .record-card,
+html.theme-switching .kp-card-face {
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease !important;
+}
+
+/* Page directional transitions */
+@keyframes pagePushIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pagePopIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pageFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter-push {
+  animation: pagePushIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.page-enter-pop {
+  animation: pagePopIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.page-enter-replace {
+  animation: pageFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Home mode/kind content cross-fade */
+@keyframes paneSwapIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.home-pane-swap {
+  animation: paneSwapIn 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Modal / Sheet enter & exit */
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dialogOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@keyframes sheetUpIn {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sheetDownOut {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+.modal-backdrop {
+  animation: backdropIn 180ms ease both;
+}
+
+.modal-backdrop.is-closing {
+  animation: backdropOut 170ms ease both;
+  pointer-events: none;
+}
+
+.dialog-card {
+  animation: dialogIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop.is-closing .dialog-card {
+  animation: dialogOut 160ms ease both;
+}
+
+.sheet-card {
+  animation: sheetUpIn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop.is-closing .sheet-card {
+  animation: sheetDownOut 165ms ease both;
+}
+
+/* Toast enter & exit */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+.toast {
+  animation: toastIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast.is-leaving {
+  animation: toastOut 190ms ease both;
+}
+
+/* Bookmark bounce pop */
+@keyframes bookmarkPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.24); }
+  70% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.bookmark-btn.is-popping svg {
+  animation: bookmarkPop 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Practice feedback & question entrance */
+@keyframes stampPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.68) rotate(-8deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.1) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes shakeSoft {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+}
+
+@keyframes okGlow {
+  0% { box-shadow: 0 0 0 0 rgba(11, 122, 87, 0.24); }
+  100% { box-shadow: 0 0 0 10px rgba(11, 122, 87, 0); }
+}
+
+@keyframes questionEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stamp-mark.is-pop {
+  animation: stampPop 290ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.feedback-box.enter-ok {
+  animation: fadeUpIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both, okGlow 520ms ease-out;
+}
+
+.feedback-box.enter-err {
+  animation: fadeUpIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both, shakeSoft 320ms ease-in-out 40ms;
+}
+
+.stem-card.enter-q {
+  animation: questionEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Desktop keyboard shortcut hints */
+.kbd-hint-row {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: 11px;
+  color: var(--outline);
+  margin-top: 2px;
+}
+
+@media (min-width: 768px) {
+  .kbd-hint-row {
+    display: flex;
+  }
+}
+
+.kbd-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kbd-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--on-surface-variant);
+  background: var(--surface-low);
+  border: 1px solid var(--outline-variant);
+  box-shadow: 0 1px 0 var(--outline-variant);
+}
+
+/* Point Flashcard stack depth + card enter / undo animations */
+.kp-card-stage {
+  position: relative;
+  padding-bottom: 14px;
+}
+
+.kp-stack-layer {
+  position: absolute;
+  inset: 0 0 14px 0;
+  border-radius: 24px;
+  background: var(--card-bg);
+  border: 1px solid var(--outline-variant);
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+.kp-stack-back-1 {
+  z-index: 1;
+  transform: translateY(7px) scale(0.968);
+  opacity: 0.72;
+  box-shadow: var(--shadow-pill);
+}
+
+.kp-stack-back-2 {
+  z-index: 0;
+  transform: translateY(13px) scale(0.936);
+  opacity: 0.42;
+}
+
+.kp-card-motion {
+  z-index: 2;
+}
+
+@keyframes kpEnterNext {
+  from {
+    opacity: 0.65;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes kpEnterUndoLeft {
+  from {
+    opacity: 0.3;
+    transform: translateX(-110px) rotate(-6deg) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes kpEnterUndoRight {
+  from {
+    opacity: 0.3;
+    transform: translateX(110px) rotate(6deg) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg) scale(1);
+  }
+}
+
+.kp-card-motion.is-enter-next {
+  animation: kpEnterNext 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.kp-card-motion.is-enter-undo-left {
+  animation: kpEnterUndoLeft 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.kp-card-motion.is-enter-undo-right {
+  animation: kpEnterUndoRight 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes hintPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.kp-first-cue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--primary);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(11, 122, 87, 0.08);
+  align-self: center;
+  animation: hintPulse 2.2s ease-in-out infinite;
+}
+
+.kp-summary-card {
+  animation: dialogIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kp-scope-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 14px 2px;
+  font-size: 11.5px;
+  color: var(--on-surface-variant);
+}
+
+/* Result SVG ring + restrained high-score shimmer */
+.result-ring-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.result-ring-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.result-ring-svg {
+  transform: rotate(-90deg);
+}
+
+.result-ring-track {
+  fill: none;
+  stroke: var(--outline-variant);
+  stroke-width: 7;
+  opacity: 0.55;
+}
+
+.result-ring-arc {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 880ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.result-ring-wrap .result-score {
+  position: absolute;
+  font-size: 26px;
+  line-height: 1;
+  margin: 0;
+}
+
+.score-card {
+  position: relative;
+  overflow: hidden;
+}
+
+@keyframes botanicalShimmer {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.score-card.is-celebrate::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(11, 122, 87, 0.08),
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  pointer-events: none;
+  animation: botanicalShimmer 1.3s ease-out 180ms 1 both;
+}
+
+html[data-theme="dark"] .score-card.is-celebrate::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(114, 214, 174, 0.12),
+    transparent
+  );
+}
+
+.celebrate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(11, 122, 87, 0.1);
+  margin-bottom: 6px;
+}
+
+/* Search highlight & hot chips */
+mark.search-mark {
+  background: rgba(196, 130, 26, 0.22);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+html[data-theme="dark"] mark.search-mark {
+  background: rgba(240, 199, 128, 0.26);
+}
+
+.search-hot-wrap {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-hot-label {
+  font-size: 11px;
+  color: var(--outline);
+}
+
+.search-hot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+/* Inline search / chapter filter bar in Records & Mistakes */
+.inline-filter-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.inline-search-box {
+  flex: 1;
+  min-width: 160px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--outline-variant);
+}
+
+.inline-search-box:focus-within {
+  border-color: var(--primary);
+}
+
+.inline-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--on-surface);
+  font-size: 13px;
+}
+
+.inline-select {
+  height: 38px;
+  max-width: 190px;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 12px;
+  border: 1px solid var(--outline-variant);
+  background-color: var(--card-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235B6B62' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  color: var(--on-surface);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 36px;
+  padding: 0 30px 0 12px;
+  outline: 0;
+  cursor: pointer;
+}
+
+.inline-select:focus {
+  border-color: var(--primary);
+}
+
+/* Settings toggle pill */
+.toggle-switch {
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--outline-variant);
+  position: relative;
+  transition: background-color 200ms ease;
+  flex-shrink: 0;
+}
+
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toggle-switch.on {
+  background: var(--primary);
+}
+
+.toggle-switch.on::after {
+  transform: translateX(18px);
+}
+
+/* Reduced motion overrides for all new animations */
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-push,
+  .page-enter-pop,
+  .page-enter-replace,
+  .home-pane-swap,
+  .modal-backdrop,
+  .modal-backdrop.is-closing,
+  .dialog-card,
+  .modal-backdrop.is-closing .dialog-card,
+  .sheet-card,
+  .modal-backdrop.is-closing .sheet-card,
+  .toast,
+  .toast.is-leaving,
+  .bookmark-btn.is-popping svg,
+  .stamp-mark.is-pop,
+  .feedback-box.enter-ok,
+  .feedback-box.enter-err,
+  .stem-card.enter-q,
+  .kp-card-motion.is-enter-next,
+  .kp-card-motion.is-enter-undo-left,
+  .kp-card-motion.is-enter-undo-right,
+  .kp-first-cue,
+  .kp-summary-card,
+  .score-card.is-celebrate::after {
+    animation: none !important;
+  }
+
+  .kp-stack-layer,
+  .result-ring-arc,
+  .toggle-switch,
+  .toggle-switch::after {
+    transition: none !important;
+  }
+}

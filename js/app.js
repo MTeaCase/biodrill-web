@@ -1,5 +1,5 @@
 import { appState } from './store.js';
-import { clearModal, el } from './ui/components.js';
+import { clearModal, el, setComponentSoundEnabled } from './ui/components.js';
 import { renderHomeScreen } from './screens/home.js';
 import { createJudgeSession } from './screens/judge.js';
 import { createBlankSession } from './screens/blank.js';
@@ -25,10 +25,21 @@ const homeUiState = {
 
 const stack = [];
 let activeRoute = null;
+let pendingTransition = '';
+let themeTimer = null;
 
 function applyTheme(mode) {
   const isDark = mode === 'dark' || (mode === 'system' && darkMedia.matches);
-  document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
+  const nextTheme = isDark ? 'dark' : 'light';
+  const prevTheme = document.documentElement.dataset.theme;
+  if (prevTheme && prevTheme !== nextTheme) {
+    document.documentElement.classList.add('theme-switching');
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(() => {
+      document.documentElement.classList.remove('theme-switching');
+    }, 260);
+  }
+  document.documentElement.dataset.theme = nextTheme;
   if (themeMeta) {
     themeMeta.setAttribute('content', isDark ? '#0A100D' : '#F4F8F1');
   }
@@ -49,7 +60,7 @@ function buildRoute(name, params = {}) {
     case 'lessons':
       return { name, render: () => renderLessonListScreen({ state: appState, nav, ...params }) };
     case 'result':
-      return { name, ...createResultSession({ nav, ...params }) };
+      return { name, ...createResultSession({ state: appState, nav, ...params }) };
     case 'records':
       return { name, ...createRecordsSession({ state: appState, nav, ...params }) };
     case 'mistakes':
@@ -70,10 +81,13 @@ function buildRoute(name, params = {}) {
 const nav = {
   push(name, params) {
     clearModal();
+    if (activeRoute) activeRoute._savedScrollY = window.scrollY;
     activeRoute?.onUnmount?.();
     const route = buildRoute(name, params);
+    route._savedScrollY = 0;
     stack.push(route);
     activeRoute = route;
+    pendingTransition = 'push';
     route.onMount?.();
     history.pushState({ depth: stack.length - 1 }, '');
     this.rerender();
@@ -84,9 +98,11 @@ const nav = {
     clearModal();
     activeRoute?.onUnmount?.();
     const route = buildRoute(name, params);
+    route._savedScrollY = 0;
     if (stack.length > 0) stack[stack.length - 1] = route;
     else stack.push(route);
     activeRoute = route;
+    pendingTransition = 'replace';
     route.onMount?.();
     this.rerender();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -98,9 +114,10 @@ const nav = {
     activeRoute?.onUnmount?.();
     stack.pop();
     activeRoute = stack[stack.length - 1];
+    pendingTransition = 'pop';
     activeRoute.onMount?.();
     this.rerender();
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo({ top: activeRoute._savedScrollY ?? 0, behavior: 'instant' });
   },
 
   popToRoot() {
@@ -109,15 +126,21 @@ const nav = {
     activeRoute?.onUnmount?.();
     stack.splice(1);
     activeRoute = stack[0];
+    pendingTransition = 'pop';
     activeRoute.onMount?.();
     this.rerender();
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo({ top: activeRoute._savedScrollY ?? 0, behavior: 'instant' });
   },
 
   rerender() {
     if (!activeRoute || !appRoot) return;
+    const node = activeRoute.render();
+    if (pendingTransition) {
+      node.classList.add(`page-enter-${pendingTransition}`);
+      pendingTransition = '';
+    }
     appRoot.innerHTML = '';
-    appRoot.appendChild(activeRoute.render());
+    appRoot.appendChild(node);
   },
 };
 
@@ -174,15 +197,17 @@ async function boot() {
   try {
     await appState.init();
     applyTheme(appState.theme);
+    setComponentSoundEnabled(appState.soundEnabled);
     appState.subscribe((st) => {
       applyTheme(st.theme);
-      // 避免设置页输入 API 字段时整页重绘导致焦点丢失
+      setComponentSoundEnabled(st.soundEnabled);
+      // 避免设置页或记录/错题页内搜索框输入时整页重绘导致焦点丢失
       const activeEl = document.activeElement;
-      const isEditingSettingsInput =
-        activeRoute?.name === 'settings' &&
+      const isEditingInput =
         activeEl &&
-        activeEl.tagName === 'INPUT';
-      if (!isEditingSettingsInput) {
+        activeEl.tagName === 'INPUT' &&
+        (activeRoute?.name === 'settings' || activeEl.classList.contains('inline-search-input'));
+      if (!isEditingInput) {
         nav.rerender();
       }
     });

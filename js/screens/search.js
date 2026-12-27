@@ -1,5 +1,6 @@
 import { Mastery } from '../models.js';
 import { searchPoints, searchQuestions } from '../point_bank.js';
+import { buildHighlightedNodes } from '../ui/feedback.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -204,6 +205,7 @@ export function createSearchSession({ state, nav }) {
     resultsEl.innerHTML = '';
 
     if (!hasQuery && !favoritesOnly) {
+      const hotTerms = ['内环境', '渗透压', '光合作用', '减数分裂', 'ATP', '激素'];
       resultsEl.appendChild(
         el(
           'div',
@@ -213,7 +215,31 @@ export function createSearchSession({ state, nav }) {
           el(
             'div',
             { className: 'empty-sub' },
-            '输入关键词，比如「内环境」「渗透压」「光合作用」；点书签可收藏，也可以切到「只看收藏」。'
+            '输入关键词，点书签可收藏，也可以切到「只看收藏」。'
+          ),
+          el(
+            'div',
+            { className: 'search-hot-wrap' },
+            el('div', { className: 'search-hot-label' }, '常用热词'),
+            el(
+              'div',
+              { className: 'search-hot-chips' },
+              hotTerms.map((term) =>
+                el(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'kp-filter-chip',
+                    onClick: () => {
+                      query = term;
+                      if (inputEl) inputEl.value = term;
+                      updateResults();
+                    },
+                  },
+                  term
+                )
+              )
+            )
           )
         )
       );
@@ -277,11 +303,12 @@ export function createSearchSession({ state, nav }) {
                   { className: 'search-row-kicker' },
                   `${book.name}${question.shortUnit ? ` · ${question.shortUnit}` : ''}`
                 ),
-                el('div', { className: 'record-stem' }, question.displayStem)
+                el('div', { className: 'record-stem' }, buildHighlightedNodes(question.displayStem, query))
               ),
               buildBookmarkButton({
                 active: state.isFavorite(question.key),
                 size: 34,
+                popKey: question.key,
                 onToggle: () => state.toggleFavorite(question.key),
               })
             ),
@@ -332,11 +359,12 @@ export function createSearchSession({ state, nav }) {
                 'div',
                 { style: { flex: '1', minWidth: '0' } },
                 el('div', { className: 'search-row-kicker' }, `${book.name} · ${point.unit} / ${point.section}`),
-                el('div', { className: 'record-stem' }, point.text)
+                el('div', { className: 'record-stem' }, buildHighlightedNodes(point.text, query))
               ),
               buildBookmarkButton({
                 active: state.isFavorite(q.key),
                 size: 34,
+                popKey: q.key,
                 onToggle: () => state.toggleFavorite(q.key),
               })
             ),

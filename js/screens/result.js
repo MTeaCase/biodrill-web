@@ -1,3 +1,4 @@
+import { haptic, playSound } from '../ui/feedback.js';
 import {
   animateCount,
   buildCustomHeader,
@@ -11,6 +12,7 @@ import {
 } from '../ui/components.js';
 
 export function createResultSession({
+  state,
   nav,
   title,
   total,
@@ -21,8 +23,16 @@ export function createResultSession({
   onRetryWrong = null,
   onRetryAll = null,
 }) {
+  let playedComplete = false;
   if (!aiRun) {
     return {
+      onMount() {
+        if (!playedComplete) {
+          playedComplete = true;
+          haptic('complete');
+          playSound('complete', state?.soundEnabled);
+        }
+      },
       render: () =>
         renderStaticResult({
           nav,
@@ -61,6 +71,11 @@ export function createResultSession({
       function draw() {
         root.innerHTML = '';
         if (aiRun.phase === 'finished') {
+          if (!playedComplete) {
+            playedComplete = true;
+            haptic('complete');
+            playSound('complete', state?.soundEnabled);
+          }
           const okCount = aiRun.correctCount;
           const totalCount = aiRun.total;
           const wrongs = aiRun.rows
@@ -267,6 +282,47 @@ export function createResultSession({
   };
 }
 
+function buildScoreRing(percent, scoreEl) {
+  const r = 41;
+  const c = 2 * Math.PI * r;
+  const targetOffset = c * (1 - Math.max(0, Math.min(100, percent)) / 100);
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'result-ring-svg');
+  svg.setAttribute('viewBox', '0 0 96 96');
+  svg.setAttribute('width', '96');
+  svg.setAttribute('height', '96');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const track = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  track.setAttribute('class', 'result-ring-track');
+  track.setAttribute('cx', '48');
+  track.setAttribute('cy', '48');
+  track.setAttribute('r', String(r));
+
+  const arc = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  arc.setAttribute('class', 'result-ring-arc');
+  arc.setAttribute('cx', '48');
+  arc.setAttribute('cy', '48');
+  arc.setAttribute('r', String(r));
+  arc.setAttribute('stroke-dasharray', String(c));
+
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reduce) {
+    arc.setAttribute('stroke-dashoffset', String(targetOffset));
+  } else {
+    arc.setAttribute('stroke-dashoffset', String(c));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        arc.setAttribute('stroke-dashoffset', String(targetOffset));
+      });
+    });
+  }
+
+  svg.appendChild(track);
+  svg.appendChild(arc);
+  return el('div', { className: 'result-ring-wrap' }, svg, scoreEl);
+}
+
 function renderStaticResult({
   nav,
   title,
@@ -278,21 +334,38 @@ function renderStaticResult({
   onRetryAll = null,
 }) {
   const percent = total === 0 ? 0 : Math.round((correct * 100) / total);
+  const isHighScore = total > 0 && percent >= 90;
   const scoreEl = el('div', { className: 'result-score' }, '0%');
   animateCount(scoreEl, percent);
 
   const scoreCard = el(
     'div',
-    { className: 'bio-card score-grad score-card' },
+    { className: `bio-card score-grad score-card ${isHighScore ? 'is-celebrate' : ''}` },
     el(
       'div',
       { className: 'score-top-row' },
       el('span', { className: 'kicker-label' }, '正确率'),
       el('span', { className: 'time-pill' }, `用时 ${formatDuration(elapsedMs)}`)
     ),
-    scoreEl,
-    el('div', { className: 'result-sub' }, `答对 ${correct} / ${total} 题`),
-    el('div', { style: { marginTop: '16px' } }, buildProgress(percent)),
+    el(
+      'div',
+      { className: 'result-ring-row' },
+      buildScoreRing(percent, scoreEl),
+      el(
+        'div',
+        { style: { flex: '1', minWidth: '0' } },
+        isHighScore
+          ? el(
+              'div',
+              { className: 'celebrate-badge' },
+              icon('eco', 13),
+              el('span', null, percent === 100 ? '全部掌握' : '表现出色')
+            )
+          : null,
+        el('div', { className: 'result-sub', style: { marginTop: '0' } }, `答对 ${correct} / ${total} 题`)
+      )
+    ),
+    el('div', { style: { marginTop: '16px' } }, buildProgress(percent, { prevPercent: 0 })),
     el('div', { style: { marginTop: '16px' } }, buildHairline()),
     el(
       'div',

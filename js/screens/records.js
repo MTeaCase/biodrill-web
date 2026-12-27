@@ -1,4 +1,5 @@
 import { Mastery } from '../models.js';
+import { buildHighlightedNodes } from '../ui/feedback.js';
 import {
   buildBioSegmented,
   buildBookmarkButton,
@@ -14,6 +15,8 @@ import {
 export function createRecordsSession({ state, nav, book }) {
   let filter = null;
   let favOnly = false;
+  let searchQuery = '';
+  let scopeFilter = '';
   let selected = null;
 
   function masteryColor(level) {
@@ -114,11 +117,32 @@ export function createRecordsSession({ state, nav, book }) {
     render() {
       const questions = state.questionsWithProgress(book);
       const favCount = questions.filter((q) => state.isFavorite(q.key)).length;
-      const visible = questions.filter((q) => {
+      const scopeOptions = [];
+      const seenScopes = new Set();
+      for (const q of book.questions) {
+        const sk = q.shortUnit || q.unit;
+        if (sk && !seenScopes.has(sk)) {
+          seenScopes.add(sk);
+          scopeOptions.push(sk);
+        }
+      }
+
+      const matchVisible = (q) => {
         if (favOnly && !state.isFavorite(q.key)) return false;
         if (filter !== null && state.progressOf(q).mastery !== filter) return false;
+        if (scopeFilter && (q.shortUnit || q.unit) !== scopeFilter) return false;
+        const kw = searchQuery.trim().toLowerCase();
+        if (kw) {
+          const hit =
+            q.displayStem.toLowerCase().includes(kw) ||
+            q.stem.toLowerCase().includes(kw) ||
+            q.analysis.toLowerCase().includes(kw) ||
+            q.unitLabel.toLowerCase().includes(kw);
+          if (!hit) return false;
+        }
         return true;
-      });
+      };
+      const visible = questions.filter(matchVisible);
 
       const counts = {
         unknown: questions.filter((q) => state.progressOf(q).mastery === Mastery.unknown).length,
@@ -175,9 +199,16 @@ export function createRecordsSession({ state, nav, book }) {
         el('span', null, `只看收藏 ${favCount}`)
       );
 
-      const listEl =
-        visible.length === 0
-          ? el(
+      const headerCountEl = el('span', { className: 'bio-header-count' }, `${visible.length} 题`);
+      const listContainer = el('div');
+
+      const renderListItems = () => {
+        const curVisible = questions.filter(matchVisible);
+        headerCountEl.textContent = `${curVisible.length} 题`;
+        listContainer.innerHTML = '';
+        if (curVisible.length === 0) {
+          listContainer.appendChild(
+            el(
               'div',
               { className: 'empty-box' },
               el('div', { className: 'empty-icon-box' }, icon('timeline', 25)),
@@ -185,67 +216,113 @@ export function createRecordsSession({ state, nav, book }) {
               el(
                 'div',
                 { className: 'empty-sub' },
-                '练过的题会按掌握度归档；连续答对两次会进入「已掌握」。'
+                searchQuery.trim() || scopeFilter
+                  ? '没有匹配当前筛选条件的题目，试试清空搜索或切换章节。'
+                  : '练过的题会按掌握度归档；连续答对两次会进入「已掌握」。'
               )
             )
-          : el(
+          );
+          return;
+        }
+        for (const q of curVisible) {
+          const p = state.progressOf(q);
+          const isSel = selected && selected.key === q.key;
+          listContainer.appendChild(
+            el(
               'div',
-              null,
-              visible.map((q) => {
-                const p = state.progressOf(q);
-                const isSel = selected && selected.key === q.key;
-                return el(
+              {
+                role: 'button',
+                tabIndex: 0,
+                className: `record-card ${isSel ? 'selected' : ''}`,
+                onClick: () => {
+                  if (window.innerWidth >= 1000) {
+                    selected = q;
+                    nav.rerender();
+                  } else {
+                    showDetailSheet(q);
+                  }
+                },
+                onKeydown: (e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (window.innerWidth >= 1000) {
+                      selected = q;
+                      nav.rerender();
+                    } else {
+                      showDetailSheet(q);
+                    }
+                  }
+                },
+              },
+              el(
+                'div',
+                { className: 'record-top-row' },
+                el('span', { className: 'dot dot-lg', style: { background: masteryColor(p.mastery) } }),
+                el('div', { className: 'record-stem' }, buildHighlightedNodes(q.displayStem, searchQuery))
+              ),
+              el(
+                'div',
+                { className: 'record-meta-row indent' },
+                el('span', { className: 'record-unit' }, q.shortUnit || book.name),
+                el('span', { className: 'record-counts' }, `练 ${p.seen} · 错 ${p.wrong}`),
+                el(
                   'div',
-                  {
-                    role: 'button',
-                    tabIndex: 0,
-                    className: `record-card ${isSel ? 'selected' : ''}`,
-                    onClick: () => {
-                      if (window.innerWidth >= 1000) {
-                        selected = q;
-                        nav.rerender();
-                      } else {
-                        showDetailSheet(q);
-                      }
-                    },
-                    onKeydown: (e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (window.innerWidth >= 1000) {
-                          selected = q;
-                          nav.rerender();
-                        } else {
-                          showDetailSheet(q);
-                        }
-                      }
-                    },
-                  },
-                  el(
-                    'div',
-                    { className: 'record-top-row' },
-                    el('span', { className: 'dot dot-lg', style: { background: masteryColor(p.mastery) } }),
-                    el('div', { className: 'record-stem' }, q.displayStem)
-                  ),
-                  el(
-                    'div',
-                    { className: 'record-meta-row indent' },
-                    el('span', { className: 'record-unit' }, q.shortUnit || book.name),
-                    el('span', { className: 'record-counts' }, `练 ${p.seen} · 错 ${p.wrong}`),
-                    el(
-                      'div',
-                      { className: 'record-right-group' },
-                      buildBookmarkButton({
-                        active: state.isFavorite(q.key),
-                        size: 30,
-                        onToggle: () => state.toggleFavorite(q.key),
-                      }),
-                      buildMasteryPill(p.mastery, true),
-                      el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
-                    )
-                  )
-                );
-              })
-            );
+                  { className: 'record-right-group' },
+                  buildBookmarkButton({
+                    active: state.isFavorite(q.key),
+                    size: 30,
+                    popKey: q.key,
+                    onToggle: () => state.toggleFavorite(q.key),
+                  }),
+                  buildMasteryPill(p.mastery, true),
+                  el('span', { style: { color: 'var(--outline)', display: 'flex' } }, icon('chevronRight', 17))
+                )
+              )
+            )
+          );
+        }
+      };
+      renderListItems();
+
+      const inlineFilterBar = el(
+        'div',
+        { className: 'inline-filter-bar' },
+        favChip,
+        el(
+          'div',
+          { className: 'inline-search-box' },
+          icon('search', 15),
+          el('input', {
+            type: 'search',
+            className: 'inline-search-input',
+            placeholder: '书内搜题干或解析…',
+            value: searchQuery,
+            onInput: (e) => {
+              searchQuery = e.target.value;
+              renderListItems();
+            },
+          })
+        ),
+        scopeOptions.length > 1
+          ? el(
+              'select',
+              {
+                className: 'inline-select',
+                'aria-label': '按章节筛选记录',
+                onChange: (e) => {
+                  scopeFilter = e.target.value;
+                  renderListItems();
+                },
+              },
+              el('option', { value: '', selected: scopeFilter === '' }, '全部章节'),
+              scopeOptions.map((opt) =>
+                el('option', { value: opt, selected: scopeFilter === opt }, opt)
+              )
+            )
+          : null
+      );
+
+      const listEl = listContainer;
 
       const detailPane = !selected
         ? el(
@@ -272,7 +349,7 @@ export function createRecordsSession({ state, nav, book }) {
           leadingIcon: 'arrowBack',
           onLeading: () => nav.pop(),
           title: '练习记录',
-          trailing: el('span', { className: 'bio-header-count' }, `${visible.length} 题`),
+          trailing: headerCountEl,
         }),
         el(
           'div',
@@ -280,7 +357,7 @@ export function createRecordsSession({ state, nav, book }) {
           el(
             'div',
             { className: 'two-pane' },
-            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, favChip, listEl),
+            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, inlineFilterBar, listEl),
             el('div', { className: 'col-stack' }, detailPane)
           )
         )

@@ -1,5 +1,6 @@
 import { AiRun } from '../ai_run.js';
 import { normalizeBlankAnswer } from '../models.js';
+import { haptic, playSound } from '../ui/feedback.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -25,6 +26,9 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
   let correct = null;
   let blankResults = [];
   let values = new Array(questions[0]?.blanks?.length ?? 0).fill('');
+  let prevPct = 0;
+  let enterQuestion = true;
+  let animateFeedback = false;
   const wrong = [];
   const pending = [];
 
@@ -42,7 +46,12 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
     }
 
     const q = questions[index];
+    prevPct = (index / questions.length) * 100;
+    enterQuestion = false;
+    animateFeedback = true;
     if (aiMode()) {
+      haptic('light');
+      playSound('tap', state.soundEnabled);
       pending.push({ question: q, values: trimmed });
       answered = true;
       nav.rerender();
@@ -53,6 +62,8 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
       (ans, i) => normalizeBlankAnswer(trimmed[i] ?? '') === normalizeBlankAnswer(ans)
     );
     const ok = results.every(Boolean);
+    haptic(ok ? 'ok' : 'bad');
+    playSound(ok ? 'ok' : 'bad', state.soundEnabled);
     answered = true;
     correct = ok;
     blankResults = results;
@@ -63,10 +74,13 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
   }
 
   function next() {
+    prevPct = ((index + 1) / questions.length) * 100;
     index += 1;
     answered = false;
     correct = null;
     blankResults = [];
+    enterQuestion = true;
+    animateFeedback = false;
     resetValues();
     nav.rerender();
   }
@@ -197,6 +211,10 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
         });
       }
 
+      const feedbackAnim = animateFeedback ? (aiMode() ? '' : correct ? 'enter-ok' : 'enter-err') : '';
+      const feedbackPop = animateFeedback;
+      animateFeedback = false;
+
       const feedback = answered
         ? aiMode()
           ? el(
@@ -205,7 +223,7 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
               el(
                 'div',
                 { className: 'feedback-head' },
-                buildStampMark(true, { size: 38, glyph: 'editNote' }),
+                buildStampMark(true, { size: 38, glyph: 'editNote', pop: feedbackPop }),
                 el('span', null, '已记录，待统一批阅')
               ),
               el(
@@ -216,11 +234,11 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
             )
           : el(
               'div',
-              { className: `feedback-box ${correct ? 'ok' : 'err'}` },
+              { className: `feedback-box ${correct ? 'ok' : 'err'} ${feedbackAnim}` },
               el(
                 'div',
                 { className: 'feedback-head' },
-                buildStampMark(correct, { size: 38 }),
+                buildStampMark(correct, { size: 38, pop: feedbackPop }),
                 el(
                   'span',
                   null,
@@ -262,11 +280,16 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
 
       const titleChip = el('div', { className: 'title-chip' }, icon('eco', 13), el('span', null, title));
 
+      const qAnimClass = enterQuestion ? 'enter-q' : '';
+      enterQuestion = false;
       const stemCard = el(
         'div',
-        { className: 'bio-card grad stem-card' },
+        { className: `bio-card grad stem-card ${qAnimClass}` },
         el('div', { className: 'blank-stem-wrap' }, ...stemNodes)
       );
+
+      const currentPrevPct = prevPct;
+      prevPct = pct;
 
       return el(
         'div',
@@ -279,10 +302,15 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
           center: true,
           trailing: buildBookmarkButton({
             active: state.isFavorite(q.key),
+            popKey: q.key,
             onToggle: () => state.toggleFavorite(q.key),
           }),
         }),
-        el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
+        el(
+          'div',
+          { className: 'practice-progress-wrap' },
+          buildProgress(pct, { heightClass: 'h5', prevPercent: currentPrevPct })
+        ),
         el(
           'div',
           { className: 'practice-body' },

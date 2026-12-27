@@ -1,5 +1,6 @@
 import { Mastery } from '../models.js';
 import { PointQueue, PointStatusFilter } from '../point_bank.js';
+import { haptic, playSound } from '../ui/feedback.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -65,6 +66,9 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
   let sessionStats = { remembered: 0, forgotten: 0 };
   let lastUndo = null;
   let animatingOut = false;
+  let prevPct = 0;
+  let enterMode = 'next'; // 'next' | 'undo-left' | 'undo-right' | ''
+  let hintDismissed = false;
 
   let activeCardEl = null;
 
@@ -78,6 +82,8 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     sessionStats = { remembered: 0, forgotten: 0 };
     lastUndo = null;
     animatingOut = false;
+    prevPct = 0;
+    enterMode = 'next';
     nav.rerender();
   }
 
@@ -88,12 +94,16 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     sessionStats = { remembered: 0, forgotten: 0 };
     lastUndo = null;
     animatingOut = false;
+    prevPct = 0;
+    enterMode = 'next';
     nav.rerender();
   }
 
   function commitSwipe(remembered) {
     const point = queue.current();
     if (!point) return;
+    prevPct = queue.size() === 0 ? 0 : (queue.done() / queue.size()) * 100;
+    hintDismissed = true;
     const statsBefore = { ...sessionStats };
     const snapshot = state.snapshotPoint(point);
 
@@ -109,6 +119,15 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     flipped = false;
     showSummary = queue.isFinished();
     animatingOut = false;
+    enterMode = 'next';
+
+    if (showSummary) {
+      haptic('complete');
+      playSound('complete', state.soundEnabled);
+    } else {
+      haptic(remembered ? 'ok' : 'bad');
+      playSound(remembered ? 'ok' : 'bad', state.soundEnabled);
+    }
 
     state.recordPoint(point, remembered);
   }
@@ -138,18 +157,27 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
 
   function undoLast() {
     if (!lastUndo || animatingOut) return;
+    prevPct = queue.size() === 0 ? 0 : (queue.done() / queue.size()) * 100;
     const action = lastUndo;
     queue.undo(action.point, action.remembered);
     sessionStats = { ...action.statsBefore };
     lastUndo = null;
     flipped = false;
     showSummary = false;
+    enterMode = action.remembered ? 'undo-right' : 'undo-left';
+    haptic('light');
+    playSound('undo', state.soundEnabled);
     state.restorePoint(action.snapshot);
   }
 
   function toggleFlip() {
     if (animatingOut || showSummary || !queue.current()) return;
+    hintDismissed = true;
     flipped = !flipped;
+    haptic('flip');
+    playSound('flip', state.soundEnabled);
+    const cue = activeCardEl?.closest('.kp-deck-wrap')?.querySelector('.kp-first-cue');
+    if (cue) cue.remove();
     const flipper = activeCardEl?.querySelector('.kp-flipper');
     if (flipper) {
       flipper.classList.toggle('is-flipped', flipped);
@@ -197,11 +225,18 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
       next.size === 0 || next.size >= allSectionKeys.length ? new Set() : next;
 
     const bodyWrap = el('div');
+    const applyBtnLabelEl = el('span', null, '');
+
+    const syncApplyCount = () => {
+      const matched = state.filterPoints(book, draftSections, draftStatus).length;
+      applyBtnLabelEl.textContent = `应用筛选（${matched}）`;
+    };
 
     const renderBody = () => {
       bodyWrap.innerHTML = '';
       const all = draftSections.size === 0;
       const counts = state.pointStatusCounts(book, draftSections);
+      syncApplyCount();
 
       // 状态筛选区
       bodyWrap.appendChild(
@@ -234,7 +269,26 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
 
       // 范围筛选区
       bodyWrap.appendChild(
-        el('div', { className: 'kp-sheet-section-title', style: { padding: '6px 14px 2px' } }, '章节范围')
+        el(
+          'div',
+          { className: 'kp-scope-action-row' },
+          el('span', { className: 'kp-sheet-section-title', style: { marginBottom: '0' } }, '章节范围'),
+          !all
+            ? el(
+                'button',
+                {
+                  type: 'button',
+                  className: 'text-btn',
+                  style: { fontSize: '11.5px', padding: '2px 6px' },
+                  onClick: () => {
+                    draftSections = new Set();
+                    renderBody();
+                  },
+                },
+                '恢复全部'
+              )
+            : el('span', null, '取消勾选取子集')
+        )
       );
 
       bodyWrap.appendChild(
@@ -245,8 +299,18 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
             type: 'checkbox',
             className: 'check-box',
             checked: all,
-            onChange: () => {
-              draftSections = new Set();
+            onChange: (e) => {
+              if (!e.target.checked && all) {
+                // 全选时取消「全部章节」，保留第 1 章方便快速勾选子集
+                const firstUnit = byUnit.entries().next().value;
+                if (firstUnit) {
+                  draftSections = new Set(firstUnit[1].map((s) => `${firstUnit[0]}\u0000${s}`));
+                } else {
+                  draftSections = new Set();
+                }
+              } else {
+                draftSections = new Set();
+              }
               renderBody();
             },
           }),
@@ -356,10 +420,10 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
             {
               type: 'button',
               className: 'bio-btn h48',
-              style: { width: '132px', boxShadow: 'none' },
+              style: { width: '164px', boxShadow: 'none' },
               onClick: () => close({ sections: draftSections, status: draftStatus }),
             },
-            '应用筛选'
+            applyBtnLabelEl
           )
         ),
     });
@@ -427,8 +491,22 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     );
 
     const flipper = el('div', { className: `kp-flipper ${flipped ? 'is-flipped' : ''}` }, frontFace, backFace);
-    const cardMotion = el('div', { className: 'kp-card-motion' }, flipper);
+    const enterCls =
+      enterMode === 'undo-left'
+        ? 'is-enter-undo-left'
+        : enterMode === 'undo-right'
+          ? 'is-enter-undo-right'
+          : enterMode === 'next'
+            ? 'is-enter-next'
+            : '';
+    enterMode = '';
+    const cardMotion = el('div', { className: `kp-card-motion ${enterCls}` }, flipper);
     activeCardEl = cardMotion;
+
+    // 背后层叠虚影卡，拖动时随进度平滑浮现放大
+    const remain = queue.remaining();
+    const backLayer1 = remain >= 2 ? el('div', { className: 'kp-stack-layer kp-stack-back-1' }) : null;
+    const backLayer2 = remain >= 3 ? el('div', { className: 'kp-stack-layer kp-stack-back-2' }) : null;
 
     // 1.0.9 最终手势逻辑：按本次手势累计位移在松手时判断（阈值 105px）
     let pointerId = null;
@@ -445,6 +523,16 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
       cardMotion.classList.remove('is-swipe-ok', 'is-swipe-bad');
       okBadge.style.opacity = '0';
       badBadge.style.opacity = '0';
+      if (backLayer1) {
+        backLayer1.style.transition = reduce ? 'none' : '';
+        backLayer1.style.transform = '';
+        backLayer1.style.opacity = '';
+      }
+      if (backLayer2) {
+        backLayer2.style.transition = reduce ? 'none' : '';
+        backLayer2.style.transform = '';
+        backLayer2.style.opacity = '';
+      }
     };
 
     cardMotion.addEventListener('pointerdown', (e) => {
@@ -456,6 +544,8 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
       dragging = true;
       axisLocked = null;
       cardMotion.style.transition = 'none';
+      if (backLayer1) backLayer1.style.transition = 'none';
+      if (backLayer2) backLayer2.style.transition = 'none';
       try {
         cardMotion.setPointerCapture(pointerId);
       } catch {
@@ -476,7 +566,16 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
       gestureDx = dx;
       const rot = Math.max(-12, Math.min(12, dx / 28));
       const progress = Math.max(-1, Math.min(1, dx / SWIPE_THRESHOLD_PX));
+      const absProg = Math.abs(progress);
       cardMotion.style.transform = `translateX(${dx}px) rotate(${rot}deg)`;
+      if (backLayer1) {
+        backLayer1.style.transform = `translateY(${7 - absProg * 7}px) scale(${0.968 + absProg * 0.032})`;
+        backLayer1.style.opacity = String(0.72 + absProg * 0.28);
+      }
+      if (backLayer2) {
+        backLayer2.style.transform = `translateY(${13 - absProg * 6}px) scale(${0.936 + absProg * 0.032})`;
+        backLayer2.style.opacity = String(0.42 + absProg * 0.3);
+      }
 
       const rightAlpha = Math.max(0, progress);
       const leftAlpha = Math.max(0, -progress);
@@ -546,7 +645,28 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
       )
     );
 
-    return el('div', { className: 'kp-deck-wrap' }, el('div', { className: 'kp-card-stage' }, cardMotion), actionsRow);
+    const firstCue =
+      !hintDismissed && queue.done() === 0
+        ? el('div', { className: 'kp-first-cue' }, '← 左滑还没过 · 轻点翻面 · 右滑已记住 →')
+        : null;
+
+    const kbdRow = el(
+      'div',
+      { className: 'kbd-hint-row' },
+      el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, '←'), '还没过'),
+      el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, 'Space'), '翻面'),
+      el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, '→'), '已记住'),
+      el('span', { className: 'kbd-item' }, el('span', { className: 'kbd-key' }, 'Z'), '撤销')
+    );
+
+    return el(
+      'div',
+      { className: 'kp-deck-wrap' },
+      firstCue,
+      el('div', { className: 'kp-card-stage' }, backLayer2, backLayer1, cardMotion),
+      actionsRow,
+      kbdRow
+    );
   }
 
   function buildSummaryCard() {
@@ -618,6 +738,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
         point && !showSummary
           ? buildBookmarkButton({
               active: state.isFavorite(favKey),
+              popKey: favKey,
               onToggle: () => state.toggleFavorite(favKey),
             })
           : null,
@@ -703,6 +824,9 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
         mainContent = buildCardDeck(point);
       }
 
+      const currentPrevPct = prevPct;
+      prevPct = pct;
+
       return el(
         'div',
         { className: 'practice-wrap kp-page-wrap' },
@@ -716,7 +840,11 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
           trailing: trailingControls,
           center: true,
         }),
-        el('div', { className: 'practice-progress-wrap' }, buildProgress(pct, { heightClass: 'h5' })),
+        el(
+          'div',
+          { className: 'practice-progress-wrap' },
+          buildProgress(pct, { heightClass: 'h5', prevPercent: currentPrevPct })
+        ),
         el('div', { className: 'kp-shell' }, chipsRow, mainContent)
       );
     },
