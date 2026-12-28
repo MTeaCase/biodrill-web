@@ -1,5 +1,6 @@
 import { AiConfig } from './ai_grading.js';
 import { BackupCodec } from './backup.js';
+import { createCheckpoint } from './checkpoint.js';
 import {
   BankBook,
   BlankImport,
@@ -90,12 +91,16 @@ export class AppState {
     this.daily = {};
     this.lessonsDone = {};
     this.favorites = new Set();
+    this.notes = {};
+    this.uncertain = new Set();
+    this.practiceCheckpoint = null;
 
     this.theme = 'system';
     this.mode = 'judge';
     this.count = 10;
     this.pointSeed = '';
     this.soundEnabled = false;
+    this.advanceMs = 0;
     this.inviteCode = '';
     this.unlocked = false;
     this.aiGrading = false;
@@ -175,6 +180,7 @@ export class AppState {
       this.pointBooks.push(parsePointBank(pointTexts[i], POINT_BANKS[i].seed));
     }
 
+    this._pruneUncertain();
     this._ready = true;
     this.notify();
   }
@@ -196,6 +202,52 @@ export class AppState {
 
   bookBySeed(seedId) {
     return this.allBooks.find((b) => b.seedId === seedId) ?? null;
+  }
+
+  pointBookBySeed(seedId) {
+    return this.pointBooks.find((b) => b.seedId === seedId) ?? null;
+  }
+
+  questionByKey(key) {
+    for (const book of this.allBooks) {
+      const hit = book.questions.find((q) => q.key === key);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  _judgeKeySet() {
+    const keys = new Set();
+    for (const book of this.judgeBooks) {
+      for (const q of book.questions) {
+        if (!q.isBlank) keys.add(q.key);
+      }
+    }
+    return keys;
+  }
+
+  _pruneUncertain() {
+    if (this.judgeBooks.length === 0) return;
+    const valid = this._judgeKeySet();
+    for (const key of [...this.uncertain]) {
+      if (!valid.has(key)) this.uncertain.delete(key);
+    }
+  }
+
+  savePracticeCheckpoint(checkpoint, { immediate = true, notify = false } = {}) {
+    const next = createCheckpoint({ ...checkpoint, updatedAt: Date.now() });
+    if (!next) return;
+    this.practiceCheckpoint = next;
+    if (immediate) this.saveNow();
+    else this._scheduleSave();
+    if (notify) this.notify();
+  }
+
+  clearPracticeCheckpoint({ notify = true } = {}) {
+    if (!this.practiceCheckpoint) return;
+    this.practiceCheckpoint = null;
+    this.saveNow();
+    if (notify) this.notify();
   }
 
   // ---------------------------------------------------------------- 统计
@@ -311,6 +363,9 @@ export class AppState {
     this.daily = {};
     this.lessonsDone = {};
     this.favorites = new Set();
+    this.notes = {};
+    this.uncertain = new Set();
+    this.practiceCheckpoint = null;
     this.saveNow();
     this.notify();
   }
@@ -477,7 +532,93 @@ export class AppState {
     this.notify();
   }
 
-  // ---------------------------------------------------------------- 收藏
+  // ---------------------------------------------------------------- 笔记 / 不确定标记 / 收藏
+
+  noteOf(key) {
+    if (!key || !Object.prototype.hasOwnProperty.call(this.notes, key)) return '';
+    return this.notes[key] ?? '';
+  }
+
+  saveNote(key, text) {
+    const cleanKey = String(key ?? '').trim();
+    if (!cleanKey) return;
+    const trimmed = String(text ?? '').trim();
+    if (!trimmed) {
+      delete this.notes[cleanKey];
+    } else {
+      this.notes[cleanKey] = trimmed;
+    }
+    this.saveNow();
+    this.notify();
+  }
+
+  isUncertain(key) {
+    return this.uncertain.has(key);
+  }
+
+  toggleUncertain(question) {
+    if (!question || question.isBlank || question.mode !== 'judge') return false;
+    const key = question.key;
+    let active = false;
+    if (this.uncertain.has(key)) {
+      this.uncertain.delete(key);
+      active = false;
+    } else {
+      this.uncertain.add(key);
+      active = true;
+    }
+    this.saveNow();
+    this.notify();
+    return active;
+  }
+
+  writeAnnotations(target, mapKey = (k) => k) {
+    const outNotes = {};
+    for (const [key, value] of Object.entries(this.notes)) {
+      if (typeof value !== 'string') continue;
+      const trimmed = value.trim();
+      const mapped = mapKey(key);
+      if (mapped && trimmed) outNotes[mapped] = trimmed;
+    }
+    target.notes = outNotes;
+    target.uncertain = [...new Set([...this.uncertain].map(mapKey).filter(Boolean))].sort();
+  }
+
+  mergeAnnotations(json, mapKey = (k) => String(k ?? '').trim()) {
+    const prevCount = Object.keys(this.notes).length + this.uncertain.size;
+    if (json?.notes && typeof json.notes === 'object' && !Array.isArray(json.notes)) {
+      for (const [rawKey, rawVal] of Object.entries(json.notes)) {
+        if (typeof rawVal !== 'string') continue;
+        const key = mapKey(rawKey);
+        const trimmed = rawVal.trim();
+        if (!key || !trimmed) continue;
+        if (!Object.prototype.hasOwnProperty.call(this.notes, key)) {
+          this.notes[key] = trimmed;
+        }
+      }
+    }
+    if (Array.isArray(json?.uncertain)) {
+      const validJudgeKeys = this.judgeBooks.length > 0 ? this._judgeKeySet() : null;
+      for (const rawKey of json.uncertain) {
+        if (typeof rawKey !== 'string') continue;
+        const key = mapKey(rawKey);
+        if (!key) continue;
+        if (validJudgeKeys && !validJudgeKeys.has(key)) continue;
+        this.uncertain.add(key);
+      }
+    }
+    return Object.keys(this.notes).length + this.uncertain.size - prevCount;
+  }
+
+  setAdvanceMs(ms) {
+    const allowed = [0, 500, 1000, 2000, 3000];
+    const num = Math.trunc(Number(ms));
+    const next = allowed.includes(num) ? num : 0;
+    if (this.advanceMs === next) return;
+    this.advanceMs = next;
+    this.saveNow();
+    this.notify();
+  }
 
   isFavorite(key) {
     return this.favorites.has(key);
@@ -629,6 +770,24 @@ export class AppState {
           if (k) this.favorites.add(k);
         }
       }
+      if (json.notes && typeof json.notes === 'object' && !Array.isArray(json.notes)) {
+        for (const [k, v] of Object.entries(json.notes)) {
+          if (typeof v !== 'string') continue;
+          const cleanKey = String(k ?? '').trim();
+          const trimmed = v.trim();
+          if (cleanKey && trimmed) this.notes[cleanKey] = trimmed;
+        }
+      }
+      if (Array.isArray(json.uncertain)) {
+        for (const rawKey of json.uncertain) {
+          if (typeof rawKey !== 'string') continue;
+          const k = rawKey.trim();
+          if (k) this.uncertain.add(k);
+        }
+      }
+      if (json.practiceCheckpoint && typeof json.practiceCheckpoint === 'object') {
+        this.practiceCheckpoint = createCheckpoint(json.practiceCheckpoint);
+      }
       const prefs = json.prefs;
       if (prefs && typeof prefs === 'object') {
         if (typeof prefs.theme === 'string') this.theme = prefs.theme;
@@ -636,6 +795,11 @@ export class AppState {
         if (typeof prefs.count === 'number') this.count = Math.trunc(prefs.count);
         if (typeof prefs.pointSeed === 'string') this.pointSeed = prefs.pointSeed;
         if (typeof prefs.sound === 'boolean') this.soundEnabled = prefs.sound;
+        if (typeof prefs.advanceMs === 'number') {
+          const allowed = [0, 500, 1000, 2000, 3000];
+          const val = Math.trunc(prefs.advanceMs);
+          this.advanceMs = allowed.includes(val) ? val : 0;
+        }
         if (typeof prefs.invite === 'string') this.inviteCode = prefs.invite;
         if (typeof prefs.unlocked === 'boolean') this.unlocked = prefs.unlocked;
         if (typeof prefs.ai === 'boolean') this.aiGrading = prefs.ai;
@@ -663,7 +827,7 @@ export class AppState {
   }
 
   _payload() {
-    return {
+    const out = {
       progress: this.progress,
       mistakes: this.mistakes,
       daily: this.daily,
@@ -675,6 +839,7 @@ export class AppState {
         count: this.count,
         pointSeed: this.pointSeed,
         sound: this.soundEnabled,
+        advanceMs: this.advanceMs,
         invite: this.inviteCode,
         unlocked: this.unlocked,
         ai: this.aiGrading,
@@ -684,6 +849,11 @@ export class AppState {
         aiKey: this.aiApiKey,
       },
     };
+    this.writeAnnotations(out);
+    if (this.practiceCheckpoint) {
+      out.practiceCheckpoint = this.practiceCheckpoint;
+    }
+    return out;
   }
 }
 

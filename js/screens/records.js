@@ -1,5 +1,7 @@
 import { Mastery } from '../models.js';
+import { shuffleList } from '../ui/auto_advance.js';
 import { buildHighlightedNodes } from '../ui/feedback.js';
+import { attachLongPressCopy, buildQuestionTools } from '../ui/question_tools.js';
 import {
   buildBioSegmented,
   buildBookmarkButton,
@@ -15,9 +17,11 @@ import {
 export function createRecordsSession({ state, nav, book }) {
   let filter = null;
   let favOnly = false;
+  let uncertainOnly = false;
   let searchQuery = '';
   let scopeFilter = '';
   let selected = null;
+  const isJudgeBook = book.questions.length > 0 && !book.questions[0].isBlank;
 
   function masteryColor(level) {
     switch (level) {
@@ -48,6 +52,22 @@ export function createRecordsSession({ state, nav, book }) {
     };
     syncFav();
 
+    const toolsWrap = el('div');
+    const syncTools = () => {
+      toolsWrap.innerHTML = '';
+      toolsWrap.appendChild(
+        buildQuestionTools({
+          state,
+          question: q,
+          onChanged: () => syncTools(),
+        })
+      );
+    };
+    syncTools();
+
+    const stemEl = el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem);
+    attachLongPressCopy(stemEl, () => q.displayStem);
+
     return el(
       'div',
       null,
@@ -70,7 +90,8 @@ export function createRecordsSession({ state, nav, book }) {
           : el('span'),
         favWrap
       ),
-      el('div', { style: { fontSize: '15px', lineHeight: '1.7' } }, q.displayStem),
+      stemEl,
+      toolsWrap,
       q.isBlank && q.blanks.length > 0
         ? el(
             'div',
@@ -117,6 +138,7 @@ export function createRecordsSession({ state, nav, book }) {
     render() {
       const questions = state.questionsWithProgress(book);
       const favCount = questions.filter((q) => state.isFavorite(q.key)).length;
+      const uncertainCount = isJudgeBook ? questions.filter((q) => state.isUncertain(q.key)).length : 0;
       const scopeOptions = [];
       const seenScopes = new Set();
       for (const q of book.questions) {
@@ -129,6 +151,7 @@ export function createRecordsSession({ state, nav, book }) {
 
       const matchVisible = (q) => {
         if (favOnly && !state.isFavorite(q.key)) return false;
+        if (isJudgeBook && uncertainOnly && !state.isUncertain(q.key)) return false;
         if (filter !== null && state.progressOf(q).mastery !== filter) return false;
         if (scopeFilter && (q.shortUnit || q.unit) !== scopeFilter) return false;
         const kw = searchQuery.trim().toLowerCase();
@@ -199,12 +222,94 @@ export function createRecordsSession({ state, nav, book }) {
         el('span', null, `只看收藏 ${favCount}`)
       );
 
+      const uncertainChip = isJudgeBook
+        ? el(
+            'button',
+            {
+              type: 'button',
+              className: `kp-filter-chip ${uncertainOnly ? 'active uncertain' : ''}`,
+              style: { alignSelf: 'flex-start' },
+              onClick: () => {
+                uncertainOnly = !uncertainOnly;
+                nav.rerender();
+              },
+            },
+            icon(uncertainOnly ? 'check' : 'helpCircle', 15),
+            el('span', null, `不确定 ${uncertainCount}`)
+          )
+        : null;
+
+      const groupBtnWrap = el('div');
+      const launchGroupPractice = (list) => {
+        if (list.length === 0) return;
+        const shuffled = shuffleList(list);
+        if (shuffled[0].isBlank) {
+          state.savePracticeCheckpoint(
+            {
+              kind: 'blank',
+              bookSeedId: book.seedId,
+              title: '收藏练习',
+              questionKeys: shuffled.map((item) => item.key),
+              index: 0,
+              answered: false,
+              fields: new Array(shuffled[0].blanks?.length ?? 0).fill(''),
+              aiMode: Boolean(state.aiGrading && state.aiReady),
+              markDone: false,
+              elapsedMs: 0,
+            },
+            { immediate: true, notify: false }
+          );
+          nav.push('blank', {
+            book,
+            questions: shuffled,
+            title: '收藏练习',
+            markDone: false,
+            checkpoint: state.practiceCheckpoint,
+          });
+        } else {
+          state.savePracticeCheckpoint(
+            {
+              kind: 'judge',
+              bookSeedId: book.seedId,
+              title: book.name,
+              questionKeys: shuffled.map((item) => item.key),
+              index: 0,
+              answered: false,
+              choice: null,
+              correct: null,
+              elapsedMs: 0,
+            },
+            { immediate: true, notify: false }
+          );
+          nav.push('judge', {
+            book,
+            questions: shuffled,
+            checkpoint: state.practiceCheckpoint,
+          });
+        }
+      };
+
       const headerCountEl = el('span', { className: 'bio-header-count' }, `${visible.length} 题`);
       const listContainer = el('div');
 
       const renderListItems = () => {
         const curVisible = questions.filter(matchVisible);
         headerCountEl.textContent = `${curVisible.length} 题`;
+        groupBtnWrap.innerHTML = '';
+        if ((favOnly || (isJudgeBook && uncertainOnly)) && curVisible.length > 0) {
+          groupBtnWrap.appendChild(
+            el(
+              'button',
+              {
+                type: 'button',
+                className: 'bio-btn h48 press-scale group-practice-btn',
+                onClick: () => launchGroupPractice(curVisible),
+              },
+              icon('shuffle', 18),
+              el('span', null, `组卷练习 · ${curVisible.length} 题`)
+            )
+          );
+        }
         listContainer.innerHTML = '';
         if (curVisible.length === 0) {
           listContainer.appendChild(
@@ -288,6 +393,7 @@ export function createRecordsSession({ state, nav, book }) {
         'div',
         { className: 'inline-filter-bar' },
         favChip,
+        uncertainChip,
         el(
           'div',
           { className: 'inline-search-box' },
@@ -357,7 +463,7 @@ export function createRecordsSession({ state, nav, book }) {
           el(
             'div',
             { className: 'two-pane' },
-            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, inlineFilterBar, listEl),
+            el('div', { className: 'col-stack', style: { gap: '12px' } }, overviewCard, segFilter, inlineFilterBar, groupBtnWrap, listEl),
             el('div', { className: 'col-stack' }, detailPane)
           )
         )

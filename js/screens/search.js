@@ -1,6 +1,7 @@
 import { Mastery } from '../models.js';
 import { searchPoints, searchQuestions } from '../point_bank.js';
 import { buildHighlightedNodes } from '../ui/feedback.js';
+import { attachLongPressCopy, buildQuestionTools } from '../ui/question_tools.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -79,6 +80,22 @@ export function createSearchSession({ state, nav }) {
     };
     syncFavBtn();
 
+    const toolsWrap = el('div');
+    const syncTools = () => {
+      toolsWrap.innerHTML = '';
+      toolsWrap.appendChild(
+        buildQuestionTools({
+          state,
+          question,
+          onChanged: () => syncTools(),
+        })
+      );
+    };
+    syncTools();
+
+    const stemEl = el('div', { style: { flex: '1', fontSize: '15px', lineHeight: '1.7' } }, question.displayStem);
+    attachLongPressCopy(stemEl, () => question.displayStem);
+
     openSheet({
       title: book.name,
       subtitle: question.unitLabel || (question.isBlank ? '知识点填空' : '正误判断'),
@@ -89,9 +106,10 @@ export function createSearchSession({ state, nav }) {
           el(
             'div',
             { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' } },
-            el('div', { style: { flex: '1', fontSize: '15px', lineHeight: '1.7' } }, question.displayStem),
+            stemEl,
             favBtnWrap
           ),
+          toolsWrap,
           question.isBlank && question.blanks.length > 0
             ? el(
                 'div',

@@ -52,7 +52,7 @@ darkMedia.addEventListener('change', () => {
 function buildRoute(name, params = {}) {
   switch (name) {
     case 'home':
-      return { name, render: () => renderHomeScreen({ state: appState, nav, uiState: homeUiState }) };
+      return { name, render: () => renderHomeScreen({ state: appState, nav, uiState: homeUiState, onResume: resumePractice }) };
     case 'judge':
       return { name, ...createJudgeSession({ state: appState, nav, ...params }) };
     case 'blank':
@@ -76,6 +76,41 @@ function buildRoute(name, params = {}) {
     default:
       return buildRoute('home');
   }
+}
+
+function resumePractice() {
+  const cp = appState.practiceCheckpoint;
+  if (!cp) return;
+  if (cp.kind === 'judge') {
+    const book = appState.bookBySeed(cp.bookSeedId);
+    const questions = cp.questionKeys.map((k) => appState.questionByKey(k)).filter(Boolean);
+    if (book && questions.length > 0) {
+      nav.push('judge', { book, questions, checkpoint: cp });
+    } else {
+      appState.clearPracticeCheckpoint();
+    }
+    return;
+  }
+  if (cp.kind === 'blank') {
+    const book = appState.bookBySeed(cp.bookSeedId);
+    const questions = cp.questionKeys.map((k) => appState.questionByKey(k)).filter(Boolean);
+    if (book && questions.length > 0) {
+      nav.push('blank', { book, questions, title: cp.title || book.name, markDone: cp.markDone, checkpoint: cp });
+    } else {
+      appState.clearPracticeCheckpoint();
+    }
+    return;
+  }
+  if (cp.kind === 'point') {
+    const book = appState.pointBookBySeed(cp.bookSeedId);
+    if (book && cp.pointKeys.length > 0) {
+      nav.push('point', { book, initialFilter: cp.pointFilter, checkpoint: cp });
+    } else {
+      appState.clearPracticeCheckpoint();
+    }
+    return;
+  }
+  appState.clearPracticeCheckpoint();
 }
 
 const nav = {
@@ -201,12 +236,13 @@ async function boot() {
     appState.subscribe((st) => {
       applyTheme(st.theme);
       setComponentSoundEnabled(st.soundEnabled);
-      // 避免设置页或记录/错题页内搜索框输入时整页重绘导致焦点丢失
+      // 避免设置页、笔记弹窗或记录/错题页内搜索框输入时整页重绘导致焦点丢失
       const activeEl = document.activeElement;
       const isEditingInput =
         activeEl &&
-        activeEl.tagName === 'INPUT' &&
-        (activeRoute?.name === 'settings' || activeEl.classList.contains('inline-search-input'));
+        ((activeEl.tagName === 'INPUT' &&
+          (activeRoute?.name === 'settings' || activeEl.classList.contains('inline-search-input'))) ||
+          activeEl.tagName === 'TEXTAREA');
       if (!isEditingInput) {
         nav.rerender();
       }

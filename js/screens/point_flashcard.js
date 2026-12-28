@@ -56,9 +56,18 @@ function scopeSummary(book, sections) {
     : `已选 ${unitOrder.length} 章 ${sections.size} 节`;
 }
 
-export function createPointFlashcardSession({ state, nav, book, initialFilter = PointStatusFilter.ALL }) {
-  let selectedSections = new Set();
-  let statusFilter = PointStatusFilter.fromRouteKey(initialFilter);
+export function createPointFlashcardSession({
+  state,
+  nav,
+  book,
+  initialFilter = PointStatusFilter.ALL,
+  checkpoint = null,
+}) {
+  const hasCheckpoint = Boolean(checkpoint && checkpoint.kind === 'point');
+  let selectedSections = new Set(hasCheckpoint ? checkpoint.pointSections ?? [] : []);
+  let statusFilter = PointStatusFilter.fromRouteKey(
+    hasCheckpoint ? checkpoint.pointFilter ?? initialFilter : initialFilter
+  );
   let roundPoints = state.filterPoints(book, selectedSections, statusFilter);
   let queue = new PointQueue(shuffledCopy(roundPoints));
   let flipped = false;
@@ -69,6 +78,43 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
   let prevPct = 0;
   let enterMode = 'next'; // 'next' | 'undo-left' | 'undo-right' | ''
   let hintDismissed = false;
+
+  if (hasCheckpoint && Array.isArray(checkpoint.pointKeys) && checkpoint.pointKeys.length > 0) {
+    const byKey = new Map(book.points.map((p) => [p.key, p]));
+    const restored = checkpoint.pointKeys.map((k) => byKey.get(k)).filter(Boolean);
+    if (restored.length > 0) {
+      queue.restore(restored, checkpoint.pointCursor ?? 0, checkpoint.pointPlanned ?? restored.length);
+      sessionStats = {
+        remembered: checkpoint.pointRemembered ?? 0,
+        forgotten: checkpoint.pointForgotten ?? 0,
+      };
+      showSummary = queue.isFinished();
+      prevPct = queue.size() === 0 ? 0 : (queue.done() / queue.size()) * 100;
+      hintDismissed = true;
+    }
+  }
+
+  function savePointCheckpoint() {
+    if (queue.isFinished() || queue.size() === 0) {
+      state.clearPracticeCheckpoint({ notify: false });
+      return;
+    }
+    state.savePracticeCheckpoint(
+      {
+        kind: 'point',
+        bookSeedId: book.seedId,
+        title: book.name,
+        pointKeys: queue.items().map((p) => p.key),
+        pointCursor: queue.done(),
+        pointPlanned: queue.planned(),
+        pointRemembered: sessionStats.remembered,
+        pointForgotten: sessionStats.forgotten,
+        pointSections: [...selectedSections],
+        pointFilter: statusFilter,
+      },
+      { immediate: true, notify: false }
+    );
+  }
 
   let activeCardEl = null;
 
@@ -84,6 +130,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     animatingOut = false;
     prevPct = 0;
     enterMode = 'next';
+    savePointCheckpoint();
     nav.rerender();
   }
 
@@ -96,6 +143,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     animatingOut = false;
     prevPct = 0;
     enterMode = 'next';
+    savePointCheckpoint();
     nav.rerender();
   }
 
@@ -130,6 +178,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     }
 
     state.recordPoint(point, remembered);
+    savePointCheckpoint();
   }
 
   function triggerSwipe(remembered, cardInnerEl) {
@@ -168,6 +217,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
     haptic('light');
     playSound('undo', state.soundEnabled);
     state.restorePoint(action.snapshot);
+    savePointCheckpoint();
   }
 
   function toggleFlip() {
@@ -722,6 +772,7 @@ export function createPointFlashcardSession({ state, nav, book, initialFilter = 
   return {
     onMount() {
       window.addEventListener('keydown', handleKeyDown);
+      if (!hasCheckpoint && queue.size() > 0 && !showSummary) savePointCheckpoint();
     },
     onUnmount() {
       window.removeEventListener('keydown', handleKeyDown);

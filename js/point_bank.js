@@ -212,6 +212,16 @@ export class PointQueue {
   size() {
     return this._items.length;
   }
+
+  items() {
+    return [...this._items];
+  }
+
+  restore(points = [], cursor = 0, planned = points.length) {
+    this._items = [...points];
+    this._cursor = Math.max(0, Math.min(this._items.length, Math.trunc(cursor) || 0));
+    this._planned = Math.max(0, Math.trunc(planned) || this._items.length);
+  }
 }
 
 export function searchQuestions(books, query) {

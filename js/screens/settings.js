@@ -50,7 +50,7 @@ export function createSettingsSession({ state, nav }) {
   async function confirmClear() {
     const first = await openDialog({
       title: '清空练习数据？',
-      body: '会删除练习记录、掌握度、每日打卡、错题本、已完成课节与收藏；题库、备份与偏好保留。',
+      body: '会删除练习记录、掌握度、每日打卡、错题本、收藏、笔记、不确定标记、练习断点与已完成课节；题库、备份与偏好（含自动下一题延时）保留。',
       actions: [
         { label: '取消', value: false, variant: 'ghost' },
         { label: '继续', value: true, variant: 'ghost' },
@@ -263,7 +263,7 @@ export function createSettingsSession({ state, nav }) {
         el(
           'div',
           { className: 'muted-hint', style: { padding: '6px 14px 8px' } },
-          '备份只含进度、错题、打卡、课节与收藏，不含 API Key。恢复是合并，不会降低已有进度。'
+          '备份含进度、错题、打卡、课节、收藏、笔记与不确定标记，不含 API Key 与本机自动跳转偏好。恢复时保留已有进度和本机同题笔记。'
         )
       );
 
@@ -447,6 +447,24 @@ export function createSettingsSession({ state, nav }) {
         })
       );
 
+      const delayValues = [0, 500, 1000, 2000, 3000];
+      const delayCard = el(
+        'div',
+        { className: 'bio-card r20', style: { padding: '14px 16px' } },
+        buildBioSegmented({
+          labels: ['关闭', '0.5 秒', '1 秒', '2 秒', '3 秒'],
+          values: delayValues,
+          selected: Math.max(0, delayValues.indexOf(state.advanceMs)),
+          heightClass: 'h44',
+          onChanged: (ms) => state.setAdvanceMs(ms),
+        }),
+        el(
+          'div',
+          { style: { marginTop: '10px', fontSize: '11px', color: 'var(--on-surface-variant)' } },
+          '仅对判断题与本地判分的填空题答对后生效；标了不确定、答错、不会、AI 待批改及最后一题需手动继续。此偏好仅保存在本机。'
+        )
+      );
+
       return el(
         'div',
         null,
@@ -466,6 +484,7 @@ export function createSettingsSession({ state, nav }) {
               'div',
               { className: 'col-stack', style: { gap: '20px' } },
               el('div', null, buildSectionHeader('外观', 'palette'), appearanceCard),
+              el('div', null, buildSectionHeader('答对后自动下一题', 'inventory'), delayCard),
               el('div', null, buildSectionHeader('学习数据', 'inventory'), dataCard)
             ),
             el(

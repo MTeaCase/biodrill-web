@@ -12,7 +12,7 @@ import {
   openSheet,
 } from '../ui/components.js';
 
-export function renderHomeScreen({ state, nav, uiState }) {
+export function renderHomeScreen({ state, nav, uiState, onResume = null }) {
   const isPointMode = state.mode === 'point';
   const isBlankMode = state.mode === 'blank';
   const pointBooks = state.pointBooks ?? [];
@@ -336,6 +336,66 @@ export function renderHomeScreen({ state, nav, uiState }) {
   uiState.lastSwapKey = swapKey;
   const swapClass = modeChanged ? 'home-pane-swap' : '';
 
+  const cp = state.practiceCheckpoint;
+  const resumeCard = cp
+    ? (() => {
+        const kindLabel =
+          cp.kind === 'judge' ? '正误判断' : cp.kind === 'blank' ? '知识点填空' : cp.kind === 'point' ? '知识点快过' : '练习';
+        const total =
+          cp.kind === 'point'
+            ? Math.max(cp.pointPlanned ?? 0, cp.pointKeys?.length ?? 0)
+            : (cp.questionKeys?.length ?? 0);
+        const current = cp.kind === 'point' ? (cp.pointCursor ?? 0) + 1 : (cp.index ?? 0) + 1;
+        const safeTotal = Math.max(1, total);
+        const safeCurrent = Math.min(safeTotal, Math.max(1, current));
+        return fade(
+          el(
+            'div',
+            { className: 'bio-card r20 resume-card' },
+            el(
+              'div',
+              { className: 'resume-icon-box' },
+              icon('play', 18)
+            ),
+            el(
+              'div',
+              { className: 'resume-main' },
+              el('div', { className: 'resume-title' }, '继续练习'),
+              el('div', { className: 'resume-sub' }, `${cp.title || '上次练习'} · ${kindLabel}`),
+              el('div', { className: 'resume-meta' }, `第 ${safeCurrent} / ${safeTotal}`)
+            ),
+            el(
+              'div',
+              { className: 'resume-actions' },
+              el(
+                'button',
+                {
+                  type: 'button',
+                  className: 'text-btn',
+                  style: { fontSize: '12px', color: 'var(--on-surface-variant)', padding: '6px 8px' },
+                  onClick: () => state.clearPracticeCheckpoint({ notify: true }),
+                },
+                '放弃'
+              ),
+              el(
+                'button',
+                {
+                  type: 'button',
+                  className: 'btn-tonal resume-go-btn',
+                  onClick: () => {
+                    commitPendingCount();
+                    onResume?.();
+                  },
+                },
+                '继续'
+              )
+            )
+          ),
+          0
+        );
+      })()
+    : null;
+
   return el(
     'div',
     { className: 'page-shell wide-max' },
@@ -345,7 +405,7 @@ export function renderHomeScreen({ state, nav, uiState }) {
     el(
       'div',
       { className: `two-pane ${swapClass}` },
-      el('div', { className: 'col-stack' }, modeBlock, kindBlock, bankCard, startBtn, countCard),
+      el('div', { className: 'col-stack' }, resumeCard, modeBlock, kindBlock, bankCard, startBtn, countCard),
       el('div', { className: 'col-stack' }, shortcutsCard, deskHint, androidCard)
     )
   );

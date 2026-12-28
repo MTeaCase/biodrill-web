@@ -1,6 +1,8 @@
 import { AiRun } from '../ai_run.js';
 import { normalizeBlankAnswer } from '../models.js';
+import { createAutoAdvanceController, isWindowActive } from '../ui/auto_advance.js';
 import { haptic, playSound } from '../ui/feedback.js';
+import { attachLongPressCopy, buildQuestionTools } from '../ui/question_tools.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -19,26 +21,120 @@ function circled(idx) {
   return idx < CIRCLED_DIGITS.length ? CIRCLED_DIGITS[idx] : String(idx + 1);
 }
 
-export function createBlankSession({ state, nav, book, questions, title, markDone = false }) {
-  const startedAt = Date.now();
-  let index = 0;
-  let answered = false;
-  let correct = null;
+export function createBlankSession({
+  state,
+  nav,
+  book,
+  questions,
+  title,
+  markDone = false,
+  checkpoint = null,
+}) {
+  const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const hasCheckpoint = Boolean(checkpoint && checkpoint.kind === 'blank');
+  const initialIndex = hasCheckpoint
+    ? Math.max(0, Math.min(questions.length - 1, checkpoint.index))
+    : 0;
+  const startedAt = hasCheckpoint ? Date.now() - (checkpoint.elapsedMs ?? 0) : Date.now();
+  const lockedAiMode = hasCheckpoint
+    ? Boolean(checkpoint.aiMode)
+    : Boolean(state.aiGrading && state.aiReady);
+  const effectiveMarkDone = hasCheckpoint ? Boolean(checkpoint.markDone) : Boolean(markDone);
+
+  let index = initialIndex;
+  let answered = hasCheckpoint ? Boolean(checkpoint.answered) : false;
+  let correct = hasCheckpoint ? checkpoint.correct : null;
+  let values = new Array(questions[initialIndex]?.blanks?.length ?? 0).fill('');
+  if (hasCheckpoint && Array.isArray(checkpoint.fields)) {
+    for (let i = 0; i < values.length; i++) {
+      values[i] = String(checkpoint.fields[i] ?? '');
+    }
+  }
   let blankResults = [];
-  let values = new Array(questions[0]?.blanks?.length ?? 0).fill('');
-  let prevPct = 0;
-  let enterQuestion = true;
+  if (hasCheckpoint && answered && correct !== null && !lockedAiMode && questions[initialIndex]) {
+    blankResults = questions[initialIndex].blanks.map(
+      (ans, i) => normalizeBlankAnswer(values[i] ?? '') === normalizeBlankAnswer(ans)
+    );
+  }
+  let prevPct = hasCheckpoint && questions.length > 0 ? ((initialIndex + (answered ? 1 : 0)) / questions.length) * 100 : 0;
+  let enterQuestion = !hasCheckpoint;
   let animateFeedback = false;
+  let autoPending = false;
+  let noteOpen = false;
+  let exited = false;
   const wrong = [];
   const pending = [];
 
-  const aiMode = () => state.aiGrading && state.aiReady;
+  if (hasCheckpoint) {
+    const byKey = new Map(questions.map((item) => [item.key, item]));
+    if (checkpoint.wrongAnswers) {
+      for (const [key, userAnswer] of Object.entries(checkpoint.wrongAnswers)) {
+        const q = byKey.get(key);
+        if (q) wrong.push({ question: q, userAnswer });
+      }
+    }
+    if (checkpoint.pendingAnswers) {
+      for (const [key, vals] of Object.entries(checkpoint.pendingAnswers)) {
+        const q = byKey.get(key);
+        if (q && Array.isArray(vals)) pending.push({ question: q, values: vals.map(String) });
+      }
+    }
+  }
+
+  const aiMode = () => lockedAiMode;
+
+  function saveCheckpoint(immediate = true) {
+    if (exited || questions.length === 0) return;
+    const wrongAnswers = {};
+    for (const item of wrong) wrongAnswers[item.question.key] = item.userAnswer;
+    const pendingAnswers = {};
+    for (const item of pending) pendingAnswers[item.question.key] = [...item.values];
+    state.savePracticeCheckpoint(
+      {
+        kind: 'blank',
+        bookSeedId: book.seedId,
+        title,
+        questionKeys: questions.map((item) => item.key),
+        index,
+        answered,
+        correct,
+        fields: [...values],
+        wrongAnswers,
+        pendingAnswers,
+        aiMode: lockedAiMode,
+        markDone: effectiveMarkDone,
+        elapsedMs: Math.max(0, Date.now() - startedAt),
+      },
+      { immediate, notify: false }
+    );
+  }
+
+  const autoAdvance = createAutoAdvanceController({
+    getDelayMs: () => state.advanceMs,
+    canAdvance: () =>
+      autoPending &&
+      !exited &&
+      !noteOpen &&
+      !aiMode() &&
+      answered &&
+      correct === true &&
+      index < questions.length - 1,
+    getSnapshot: () => `${sessionId}:${index}:${answered}:${correct}`,
+    isFocused: () => isWindowActive(),
+    onAdvance: () => next(),
+  });
+
+  function cancelAuto() {
+    autoPending = false;
+    autoAdvance.cancel();
+  }
 
   function resetValues() {
     values = new Array(questions[index].blanks.length).fill('');
   }
 
   function submit() {
+    if (answered) return;
     const trimmed = values.map((v) => v.trim());
     if (trimmed.every((v) => v.length === 0)) {
       showToast('至少填一个空');
@@ -50,10 +146,12 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
     enterQuestion = false;
     animateFeedback = true;
     if (aiMode()) {
+      cancelAuto();
       haptic('light');
       playSound('tap', state.soundEnabled);
       pending.push({ question: q, values: trimmed });
       answered = true;
+      saveCheckpoint(true);
       nav.rerender();
       return;
     }
@@ -67,13 +165,22 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
     answered = true;
     correct = ok;
     blankResults = results;
+    autoPending = ok && index < questions.length - 1;
     if (!ok) {
       wrong.push({ question: q, userAnswer: trimmed.join('；') });
     }
     state.recordAnswer(q, ok);
+    saveCheckpoint(true);
+    if (autoPending) {
+      autoAdvance.schedule();
+    } else {
+      autoAdvance.cancel();
+    }
   }
 
   function next() {
+    if (!answered || index >= questions.length - 1) return;
+    cancelAuto();
     prevPct = ((index + 1) / questions.length) * 100;
     index += 1;
     answered = false;
@@ -82,7 +189,15 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
     enterQuestion = true;
     animateFeedback = false;
     resetValues();
+    saveCheckpoint(true);
     nav.rerender();
+  }
+
+  function close() {
+    cancelAuto();
+    saveCheckpoint(true);
+    exited = true;
+    nav.pop();
   }
 
   function dedupQuestions(list) {
@@ -98,7 +213,10 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
   }
 
   function finish() {
-    if (markDone) {
+    cancelAuto();
+    exited = true;
+    state.clearPracticeCheckpoint({ notify: false });
+    if (effectiveMarkDone) {
       state.markLessonDone(book.seedId, title);
     }
     if (aiMode() && pending.length > 0) {
@@ -122,7 +240,7 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
           }
         },
         onRetryAll: () =>
-          nav.replace('blank', { book, questions: [...questions], title, markDone }),
+          nav.replace('blank', { book, questions: [...questions], title, markDone: effectiveMarkDone }),
       });
       return;
     }
@@ -149,11 +267,22 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
               })
           : null,
       onRetryAll: () =>
-        nav.replace('blank', { book, questions: [...questions], title, markDone }),
+        nav.replace('blank', { book, questions: [...questions], title, markDone: effectiveMarkDone }),
     });
   }
 
+  let detachFocus = () => {};
+
   return {
+    onMount() {
+      exited = false;
+      detachFocus = autoAdvance.attachWindowListeners();
+      if (!hasCheckpoint) saveCheckpoint(true);
+    },
+    onUnmount() {
+      cancelAuto();
+      detachFocus();
+    },
     render() {
       const q = questions[index];
       const pct = ((index + (answered ? 1 : 0)) / questions.length) * 100;
@@ -186,6 +315,7 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
             },
             onInput: (e) => {
               values[i] = e.target.value;
+              saveCheckpoint(false);
             },
             onKeydown: (e) => {
               if (e.key === 'Enter') {
@@ -287,6 +417,21 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
         { className: `bio-card grad stem-card ${qAnimClass}` },
         el('div', { className: 'blank-stem-wrap' }, ...stemNodes)
       );
+      attachLongPressCopy(stemCard, () => q.displayStem);
+
+      const toolsRow = buildQuestionTools({
+        state,
+        question: q,
+        onInteract: () => cancelAuto(),
+        onNoteOpen: () => {
+          noteOpen = true;
+          cancelAuto();
+        },
+        onNoteClose: () => {
+          noteOpen = false;
+        },
+        onChanged: () => nav.rerender(),
+      });
 
       const currentPrevPct = prevPct;
       prevPct = pct;
@@ -296,7 +441,7 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
         { className: 'practice-wrap' },
         buildCustomHeader({
           leadingIcon: 'close',
-          onLeading: () => nav.pop(),
+          onLeading: close,
           title: `${index + 1} / ${questions.length}`,
           subtitle: '知识点填空',
           center: true,
@@ -322,6 +467,7 @@ export function createBlankSession({ state, nav, book, questions, title, markDon
               { className: 'col-stack' },
               titleChip,
               stemCard,
+              toolsRow,
               el(
                 'div',
                 { className: 'practice-actions' },

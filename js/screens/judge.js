@@ -1,5 +1,7 @@
 import { Mastery } from '../models.js';
+import { createAutoAdvanceController, isWindowActive } from '../ui/auto_advance.js';
 import { haptic, playSound } from '../ui/feedback.js';
+import { attachLongPressCopy, buildQuestionTools } from '../ui/question_tools.js';
 import {
   buildBookmarkButton,
   buildCustomHeader,
@@ -10,25 +12,88 @@ import {
   icon,
 } from '../ui/components.js';
 
-export function createJudgeSession({ state, nav, book, questions }) {
-  const startedAt = Date.now();
-  let index = 0;
-  let correct = null;
-  let after = null;
-  let prevPct = 0;
-  let enterQuestion = true;
+export function createJudgeSession({ state, nav, book, questions, checkpoint = null }) {
+  const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const hasCheckpoint = Boolean(checkpoint && checkpoint.kind === 'judge');
+  const initialIndex = hasCheckpoint
+    ? Math.max(0, Math.min(questions.length - 1, checkpoint.index))
+    : 0;
+  const startedAt = hasCheckpoint ? Date.now() - (checkpoint.elapsedMs ?? 0) : Date.now();
+  let index = initialIndex;
+  let choice = hasCheckpoint ? checkpoint.choice : null;
+  let correct = hasCheckpoint ? checkpoint.correct : null;
+  let after =
+    hasCheckpoint && checkpoint.correct !== null
+      ? state.progressOf(questions[initialIndex]).mastery
+      : null;
+  let prevPct = hasCheckpoint ? ((initialIndex + (correct !== null ? 1 : 0)) / questions.length) * 100 : 0;
+  let enterQuestion = !hasCheckpoint;
   let animateFeedback = false;
+  let autoPending = false;
+  let noteOpen = false;
+  let exited = false;
   const wrong = [];
+  if (hasCheckpoint && checkpoint.wrongAnswers) {
+    const byKey = new Map(questions.map((item) => [item.key, item]));
+    for (const [key, userAnswer] of Object.entries(checkpoint.wrongAnswers)) {
+      const q = byKey.get(key);
+      if (q) wrong.push({ question: q, userAnswer });
+    }
+  }
+
+  function saveCheckpoint() {
+    if (exited || questions.length === 0) return;
+    const wrongAnswers = {};
+    for (const item of wrong) {
+      wrongAnswers[item.question.key] = item.userAnswer;
+    }
+    state.savePracticeCheckpoint(
+      {
+        kind: 'judge',
+        bookSeedId: book.seedId,
+        title: book.name,
+        questionKeys: questions.map((item) => item.key),
+        index,
+        answered: correct !== null,
+        choice,
+        correct,
+        wrongAnswers,
+        elapsedMs: Math.max(0, Date.now() - startedAt),
+      },
+      { immediate: true, notify: false }
+    );
+  }
+
+  const autoAdvance = createAutoAdvanceController({
+    getDelayMs: () => state.advanceMs,
+    canAdvance: () =>
+      autoPending &&
+      !exited &&
+      !noteOpen &&
+      correct === true &&
+      index < questions.length - 1 &&
+      !state.isUncertain(questions[index]?.key ?? ''),
+    getSnapshot: () => `${sessionId}:${index}:${correct}`,
+    isFocused: () => isWindowActive(),
+    onAdvance: () => next(),
+  });
+
+  function cancelAuto() {
+    autoPending = false;
+    autoAdvance.cancel();
+  }
 
   function answer(picked) {
     if (correct !== null) return;
     const q = questions[index];
     const isCorrect = picked !== null && picked === q.answer;
     prevPct = (index / questions.length) * 100;
+    choice = picked;
     correct = isCorrect;
     after = Mastery.next(state.progressOf(q).mastery, isCorrect);
     enterQuestion = false;
     animateFeedback = true;
+    autoPending = isCorrect && index < questions.length - 1 && !state.isUncertain(q.key);
     haptic(isCorrect ? 'ok' : 'bad');
     playSound(isCorrect ? 'ok' : 'bad', state.soundEnabled);
     if (!isCorrect) {
@@ -38,16 +103,33 @@ export function createJudgeSession({ state, nav, book, questions }) {
       });
     }
     after = state.recordAnswer(q, isCorrect);
+    saveCheckpoint();
+    if (autoPending) {
+      autoAdvance.schedule();
+    } else {
+      autoAdvance.cancel();
+    }
   }
 
   function next() {
+    if (correct === null || index >= questions.length - 1) return;
+    cancelAuto();
     prevPct = ((index + 1) / questions.length) * 100;
     index += 1;
+    choice = null;
     correct = null;
     after = null;
     enterQuestion = true;
     animateFeedback = false;
+    saveCheckpoint();
     nav.rerender();
+  }
+
+  function close() {
+    cancelAuto();
+    saveCheckpoint();
+    exited = true;
+    nav.pop();
   }
 
   function dedupQuestions(list) {
@@ -63,8 +145,11 @@ export function createJudgeSession({ state, nav, book, questions }) {
   }
 
   function finish() {
+    cancelAuto();
+    exited = true;
     const elapsedMs = Date.now() - startedAt;
     const wrongQuestions = dedupQuestions(wrong.map((item) => item.question));
+    state.clearPracticeCheckpoint({ notify: false });
     nav.replace('result', {
       title: book.name,
       total: questions.length,
@@ -80,7 +165,9 @@ export function createJudgeSession({ state, nav, book, questions }) {
   }
 
   function handleKeyDown(e) {
+    if (noteOpen) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (document.querySelector('.modal-backdrop')) return;
     if (correct === null) {
       if (e.key === '1' || e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -99,12 +186,19 @@ export function createJudgeSession({ state, nav, book, questions }) {
     }
   }
 
+  let detachFocus = () => {};
+
   return {
     onMount() {
+      exited = false;
       window.addEventListener('keydown', handleKeyDown);
+      detachFocus = autoAdvance.attachWindowListeners();
+      if (!hasCheckpoint) saveCheckpoint();
     },
     onUnmount() {
+      cancelAuto();
       window.removeEventListener('keydown', handleKeyDown);
+      detachFocus();
     },
     render() {
       const q = questions[index];
@@ -236,6 +330,21 @@ export function createJudgeSession({ state, nav, book, questions }) {
           : null,
         el('div', { className: 'stem-text' }, q.stem)
       );
+      attachLongPressCopy(stemCard, () => q.displayStem);
+
+      const toolsRow = buildQuestionTools({
+        state,
+        question: q,
+        onInteract: () => cancelAuto(),
+        onNoteOpen: () => {
+          noteOpen = true;
+          cancelAuto();
+        },
+        onNoteClose: () => {
+          noteOpen = false;
+        },
+        onChanged: () => nav.rerender(),
+      });
 
       const currentPrevPct = prevPct;
       prevPct = pct;
@@ -245,7 +354,7 @@ export function createJudgeSession({ state, nav, book, questions }) {
         { className: 'practice-wrap' },
         buildCustomHeader({
           leadingIcon: 'close',
-          onLeading: () => nav.pop(),
+          onLeading: close,
           title: `${index + 1} / ${questions.length}`,
           subtitle: '正误判断',
           center: true,
@@ -266,7 +375,7 @@ export function createJudgeSession({ state, nav, book, questions }) {
           el(
             'div',
             { className: 'two-pane practice-grid' },
-            el('div', { className: 'col-stack' }, stemCard, actions),
+            el('div', { className: 'col-stack' }, stemCard, toolsRow, actions),
             el('div', { className: 'col-stack' }, feedbackBox)
           )
         )

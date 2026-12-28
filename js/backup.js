@@ -1,8 +1,15 @@
+import {
+  ANDROID_KEY_SCHEME,
+  shouldMapFromAndroid,
+  toAndroidKey,
+  toWebKey,
+} from './android_key_map.js';
 import { createDaily, createMistake, createProgress } from './models.js';
 
 /**
  * 备份格式（沿用 0.6.0）：biodrill-backup v1。
- * 只备份学习数据：进度 / 错题 / 打卡 / 已完成课节 / 收藏，不含任何密钥或邀请码。
+ * 只备份学习数据：进度 / 错题 / 打卡 / 已完成课节 / 收藏 / 笔记 / 不确定标记，不含任何密钥或邀请码。
+ * 导出统一使用 Android 1.1.2 键名体系；导入时自动识别 Android 1.1.2 与旧版 Web 备份并双向映射。
  */
 export const BackupCodec = Object.freeze({
   format: 'biodrill-backup',
@@ -12,16 +19,19 @@ export const BackupCodec = Object.freeze({
     const root = {
       format: this.format,
       version: this.version,
+      keyScheme: ANDROID_KEY_SCHEME,
       exportedAt: Date.now(),
       progress: [],
       mistakes: [],
       daily: [],
       lessons: [],
       favorites: [],
+      notes: {},
+      uncertain: [],
     };
 
     for (const [key, value] of Object.entries(state.progress)) {
-      const [seedId, srcId] = splitKey(key);
+      const [seedId, srcId] = splitKey(toAndroidKey(key));
       root.progress.push({
         seedId,
         srcId,
@@ -34,7 +44,7 @@ export const BackupCodec = Object.freeze({
     }
 
     for (const [key, value] of Object.entries(state.mistakes)) {
-      const [seedId, srcId] = splitKey(key);
+      const [seedId, srcId] = splitKey(toAndroidKey(key));
       root.mistakes.push({
         seedId,
         srcId,
@@ -63,7 +73,11 @@ export const BackupCodec = Object.freeze({
     }
 
     if (state.favorites instanceof Set) {
-      root.favorites = [...state.favorites].sort();
+      root.favorites = [...new Set([...state.favorites].map(toAndroidKey).filter(Boolean))].sort();
+    }
+
+    if (typeof state.writeAnnotations === 'function') {
+      state.writeAnnotations(root, toAndroidKey);
     }
 
     return JSON.stringify(root);
@@ -84,10 +98,11 @@ export const BackupCodec = Object.freeze({
   },
 
   /**
-   * 合并进当前数据（各项取较大值），返回合并条数。
+   * 合并进当前数据（各项取较大值；笔记冲突保留本机；不确定与收藏取并集），返回合并条数。
    */
   restore(state, text) {
     const json = JSON.parse(text);
+    const mapKey = shouldMapFromAndroid(json) ? toWebKey : (k) => String(k ?? '').trim();
     let merged = 0;
 
     if (Array.isArray(json.progress)) {
@@ -96,7 +111,7 @@ export const BackupCodec = Object.freeze({
         const seedId = String(item.seedId ?? '');
         const srcId = Number(item.srcId);
         if (!seedId || !Number.isFinite(srcId)) continue;
-        const key = makeKey(seedId, srcId);
+        const key = mapKey(makeKey(seedId, srcId));
         const incoming = createProgress(item);
         const current = state.progress[key];
         state.progress[key] = !current
@@ -119,7 +134,7 @@ export const BackupCodec = Object.freeze({
         const seedId = String(item.seedId ?? '');
         const srcId = Number(item.srcId);
         if (!seedId || !Number.isFinite(srcId)) continue;
-        const key = makeKey(seedId, srcId);
+        const key = mapKey(makeKey(seedId, srcId));
         const incoming = createMistake(item);
         if (incoming.wrong <= 0 || incoming.streak >= 2) continue;
         const current = state.mistakes[key];
@@ -187,11 +202,15 @@ export const BackupCodec = Object.freeze({
         state.favorites = new Set();
       }
       for (const rawKey of json.favorites) {
-        const key = String(rawKey ?? '').trim();
+        const key = mapKey(rawKey);
         if (!key) continue;
         state.favorites.add(key);
         merged += 1;
       }
+    }
+
+    if (typeof state.mergeAnnotations === 'function') {
+      merged += state.mergeAnnotations(json, mapKey);
     }
 
     state.saveNow();
